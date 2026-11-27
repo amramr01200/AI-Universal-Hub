@@ -192,6 +192,7 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
     var pendingImage by remember { mutableStateOf<Uri?>(null) }
     var pendingTextFileContent by remember { mutableStateOf<String?>(null) }
     var pendingTextFileName by remember { mutableStateOf<String?>(null) }
+    var showTermuxDialog by remember { mutableStateOf(false) }
 
     val allGlobalModels = remember(registeredProviders, bridgeRefresh) {
         val list = mutableListOf<ModelOption>()
@@ -404,6 +405,24 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
         val fileName = pendingTextFileName
 
         if (prompt.isBlank() && imageUri == null && fileContent == null) return
+        // --- فحص إذا كان المستخدم يريد تشغيل أمر في Termux ---
+if (prompt.startsWith("/run ")) {
+    val cmd = prompt.removePrefix("/run ").trim()
+    if (cmd.isNotEmpty()) {
+        // إرسال الأمر إلى Termux
+        TermuxBridgeAdapter.sendCustomApprovedCommand(context, cmd, "user-command", selectedId)
+        
+        // إضافة رسالة توضيحية في المحادثة
+        val thread = threads.first { it.id == selectedId }
+        val updated = thread.copy(messages = thread.messages + ChatMessage("tool", "⚙️ Requested Termux command:\n$cmd"))
+        threads = threads.map { t -> if (t.id == selectedId) updated else t }
+        
+        // تفريغ مربع النص
+        draft = ""
+    }
+    return // إيقاف التنفيذ هنا لكي لا يرسل للذكاء الاصطناعي
+}
+
         if (selected.model.isBlank()) {
             status = if (isArabic) "اختاري نموذج المحادثة أولاً." else "Select a conversation model first."
             return

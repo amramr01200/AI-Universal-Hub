@@ -439,8 +439,7 @@ val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
             }
         }
     }
-    }
-    fun sendMessage() {
+    fun sendMessage() {.
         var prompt = draft.trim()
         val imageUri = pendingImage
         val fileContent = pendingTextFileContent
@@ -457,6 +456,7 @@ if (prompt.startsWith("/run ")) {
         // إضافة رسالة توضيحية في المحادثة
         val thread = threads.first { it.id == selectedId }
         val updated = thread.copy(messages = thread.messages + ChatMessage("tool", "⚙️ Requested Termux command:\n$cmd"))
+        syncToSupabase(updated)
         threads = threads.map { t -> if (t.id == selectedId) updated else t }
         
         // تفريغ مربع النص

@@ -122,6 +122,18 @@ private fun saveChatThreads(context: android.content.Context, threads: List<Chat
             .put("model", thread.model).put("messages", messages))
     }
     encryptedChatPreferences(context).edit().putString("threads", array.toString()).apply()
+
+    // --- المزامنة مع Supabase في الخلفية ---
+    val lastThread = threads.lastOrNull() ?: return
+    kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            com.aiuniversalhub.SupabaseHelper.syncChat(
+                threadId = lastThread.id,
+                title = lastThread.title,
+                messages = lastThread.messages.map { it.role to it.content }
+            )
+        } catch (e: Exception) { }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

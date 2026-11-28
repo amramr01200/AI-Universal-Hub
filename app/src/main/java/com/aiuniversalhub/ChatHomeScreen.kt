@@ -438,7 +438,8 @@ val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
                 status = "Sync failed: ${e.message}"
             }
         }
-    fun sendMessage() {.
+        }
+    fun sendMessage() {
         var prompt = draft.trim()
         val imageUri = pendingImage
         val fileContent = pendingTextFileContent

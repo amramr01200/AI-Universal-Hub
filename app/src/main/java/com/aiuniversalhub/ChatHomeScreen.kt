@@ -193,6 +193,9 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
     var pendingTextFileContent by remember { mutableStateOf<String?>(null) }
     var pendingTextFileName by remember { mutableStateOf<String?>(null) }
     var showTermuxDialog by remember { mutableStateOf(false) }
+    // --- إعدادات Supabase ---
+val supabaseUrl = "https://rfijihdhsceefoyhuyer.supabase.co"
+val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
 
     val allGlobalModels = remember(registeredProviders, bridgeRefresh) {
         val list = mutableListOf<ModelOption>()
@@ -397,7 +400,46 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
         threads = threads.map { t -> if (t.id == selectedId) t.copy(model = value) else t }
         store.saveSelectedModel(providerStorageId(providerName, registeredProviders), value)
     }
+    fun syncToSupabase(thread: ChatThread) {
+    scope.launch(Dispatchers.IO) {
+        try {
+            val url = java.net.URL("$supabaseUrl/rest/v1/ai_hub_chats")
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("apikey", supabaseKey)
+            conn.setRequestProperty("Authorization", "Bearer $supabaseKey")
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Prefer", "return=minimal")
+            conn.doOutput = true
 
+            val messagesJson = org.json.JSONArray()
+            thread.messages.forEach { msg ->
+                messagesJson.put(org.json.JSONObject().put("role", msg.role).put("content", msg.content))
+            }
+
+            val jsonBody = org.json.JSONObject().apply {
+                put("thread_id", thread.id)
+                put("title", thread.title)
+                put("messages", messagesJson)
+            }
+
+            conn.outputStream.write(jsonBody.toString().toByteArray())
+            val responseCode = conn.responseCode
+            withContext(Dispatchers.Main) {
+                if (responseCode in 200..299) {
+                    status = if (isArabic) "تم الحفظ في السحابة ✅" else "Saved to cloud ✅"
+                } else {
+                    status = "Supabase Error: $responseCode"
+                }
+            }
+            conn.disconnect()
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                status = "Sync failed: ${e.message}"
+            }
+        }
+    }
+    }
     fun sendMessage() {
         var prompt = draft.trim()
         val imageUri = pendingImage

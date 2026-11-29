@@ -145,8 +145,7 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
     val scope = rememberCoroutineScope()
     var threads by remember {
     mutableStateOf(loadChatThreads(context).ifEmpty {
-        val defaultModel = allGlobalModels.firstOrNull()?.actualName ?: ""
-        listOf(ChatThread(1, if (isArabic) "محادثة جديدة" else "New chat", model = defaultModel))
+        listOf(ChatThread(1, if (isArabic) "محادثة جديدة" else "New chat"))
     })
 }
     var selectedId by remember { mutableIntStateOf(threads.first().id) }

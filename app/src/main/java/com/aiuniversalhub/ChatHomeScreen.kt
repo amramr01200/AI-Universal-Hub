@@ -144,10 +144,11 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
     val client = remember { AiClient() }
     val scope = rememberCoroutineScope()
     var threads by remember {
-        mutableStateOf(loadChatThreads(context).ifEmpty {
-            listOf(ChatThread(1, if (isArabic) "محادثة جديدة" else "New chat"))
-        })
-    }
+    mutableStateOf(loadChatThreads(context).ifEmpty {
+        val defaultModel = allGlobalModels.firstOrNull()?.actualName ?: ""
+        listOf(ChatThread(1, if (isArabic) "محادثة جديدة" else "New chat", model = defaultModel))
+    })
+}
     var selectedId by remember { mutableIntStateOf(threads.first().id) }
     var bridgeRefresh by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -553,7 +554,7 @@ if (prompt.startsWith("/run ")) {
                     Text(if (isArabic) "المحادثات السابقة" else "Chat history", color = androidx.compose.ui.graphics.Color(0xFFD6B56D), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         val id = nextId++
-                        threads = listOf(ChatThread(id, if (isArabic) "محادثة جديدة" else "New chat")) + threads
+                        threads = listOf(ChatThread(id, if (isArabic) "محادثة جديدة" else "New chat", model = allGlobalModels.firstOrNull()?.actualName ?: "")) + threads
                         selectedId = id
                         pendingImage = null
                         pendingTextFileContent = null

@@ -193,7 +193,7 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
     var newProviderKey by remember { mutableStateOf("") }
     var baseUrl by remember { mutableStateOf(store.getProviderUrl(providerStorageId(initialProvider.first, registeredProviders), initialProvider.second)) }
     var apiKey by remember { mutableStateOf(store.getApiKey(providerStorageId(initialProvider.first, registeredProviders)) ?: "") }
-    var modelOptions by remember { mutableStateOf(store.getModels(providerStorageId(initialProvider.first, registeredProviders))) }
+    var modelOptions by remember { mutableStateOf(store.getModels(store.getSelectedProvider() ?: initialProvider.first)) }
     var showSettings by remember { mutableStateOf(false) }
     var showLiveSearch by remember { mutableStateOf(false) }
     var showTaskManager by remember { mutableStateOf(false) }

@@ -2,7 +2,7 @@ name: Android CI and APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feature/full-hub-integration ]
   pull_request:
   workflow_dispatch:
 

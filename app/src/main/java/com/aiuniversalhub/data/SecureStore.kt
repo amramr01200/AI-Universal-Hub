@@ -140,6 +140,33 @@ class SecureStore(context: Context) {
     fun getProviderStartCommand(providerId: String): String =
         prefs.getString("provider_start_cmd_$providerId", "") ?: ""
 
+    fun saveSupabaseConfig(projectUrl: String, publishableKey: String) {
+        require(projectUrl.startsWith("https://") && publishableKey.isNotBlank())
+        prefs.edit().putString("supabase_project_url", projectUrl.trim().trimEnd('/'))
+            .putString("supabase_publishable_key", publishableKey.trim()).apply()
+    }
+
+    fun getSupabaseProjectUrl(): String = prefs.getString("supabase_project_url", "") ?: ""
+    fun getSupabasePublishableKey(): String = prefs.getString("supabase_publishable_key", "") ?: ""
+
+    fun saveSupabaseSession(accessToken: String, refreshToken: String, expiresAtMillis: Long) {
+        require(accessToken.isNotBlank() && refreshToken.isNotBlank())
+        prefs.edit().putString("supabase_access_token", accessToken)
+            .putString("supabase_refresh_token", refreshToken)
+            .putLong("supabase_expires_at", expiresAtMillis).apply()
+    }
+
+    fun getSupabaseSession(): StoredSupabaseSession? {
+        val access = prefs.getString("supabase_access_token", null) ?: return null
+        val refresh = prefs.getString("supabase_refresh_token", null) ?: return null
+        return StoredSupabaseSession(access, refresh, prefs.getLong("supabase_expires_at", 0L))
+    }
+
+    fun clearSupabaseSession() {
+        prefs.edit().remove("supabase_access_token").remove("supabase_refresh_token")
+            .remove("supabase_expires_at").apply()
+    }
+
     // --- الدوال الجديدة الخاصة بالمفضلة ---
     fun saveFavoriteModel(modelName: String, isFavorite: Boolean) {
         val current = prefs.getStringSet("favorite_models", emptySet())?.toMutableSet() ?: mutableSetOf()
@@ -151,3 +178,6 @@ class SecureStore(context: Context) {
         return prefs.getStringSet("favorite_models", emptySet())?.contains(modelName) ?: false
     }
 }
+
+
+data class StoredSupabaseSession(val accessToken: String, val refreshToken: String, val expiresAtMillis: Long)

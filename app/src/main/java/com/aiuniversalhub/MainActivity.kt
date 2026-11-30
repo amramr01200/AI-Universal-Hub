@@ -23,6 +23,7 @@ import com.aiuniversalhub.integrations.GitHubAgentScreen
 import com.aiuniversalhub.integrations.McpHttpClient
 import com.aiuniversalhub.registry.ToolLibraryScreen
 import com.aiuniversalhub.runtime.RuntimeCenterScreen
+import com.aiuniversalhub.net.NetworkStateMonitor
 import com.aiuniversalhub.brain.BrainControlScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,6 +91,13 @@ fun HubApp() {
     var networkEndpoint by remember { mutableStateOf("") }
     var networkKey by remember { mutableStateOf("") }
     var savedNetworks by remember { mutableStateOf(secureStore.listProviders()) }
+
+    val networkMonitor = remember { NetworkStateMonitor(context) }
+    var networkState by remember { mutableStateOf(NetworkStateMonitor.State(false, false, false, emptySet())) }
+    DisposableEffect(networkMonitor) {
+        networkMonitor.start { networkState = it }
+        onDispose { networkMonitor.stop() }
+    }
 
     val tools = listOf(
         ToolCard("termux", "Termux", "Android terminal environment", "بيئة أوامر محلية على أندرويد",
@@ -309,6 +317,34 @@ fun HubApp() {
                                 Text(if (isArabic)
                                     "استكشفي كتالوجات النماذج الرسمية وافتحي صفحة إنشاء مفتاح API لدى المزود. لا نعرض أي رصيد أو حصة على أنها متاحة إلا إذا أكدها المزود."
                                     else "Browse official model catalogs and open each provider's API-key page. Quotas and credits are shown only when confirmed by the provider.")
+                            }
+
+                            item {
+                                Card {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(if (isArabic) "حالة الاتصال الحالية" else "Current network status", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            if (networkState.validated) (if (isArabic) "الإنترنت متصل ومتحقق منه" else "Internet connected and validated")
+                                            else if (networkState.hasInternet) (if (isArabic) "الشبكة متاحة لكن لم يتم التحقق من الإنترنت" else "Network available; internet not validated")
+                                            else (if (isArabic) "لا يوجد اتصال إنترنت متاح" else "No internet connection available")
+                                        )
+                                        Text(
+                                            (if (isArabic) "VPN: " else "VPN: ") +
+                                                if (networkState.usingVpn) (if (isArabic) "مكتشف" else "Detected")
+                                                else (if (isArabic) "غير مكتشف" else "Not detected"),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(
+                                            (if (isArabic) "أنواع الاتصال: " else "Transports: ") +
+                                                networkState.transports.sorted().joinToString().ifBlank { "—" },
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(
+                                            if (isArabic) "التطبيق يراقب حالة الشبكة فقط ولا يغيّر إعدادات VPN." else "The app observes connectivity only; it does not change VPN settings.",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
                             }
                             item {
                                 Button(onClick = {

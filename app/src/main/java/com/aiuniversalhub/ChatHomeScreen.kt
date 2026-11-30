@@ -409,23 +409,17 @@ val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
         val fileName = pendingTextFileName
 
         if (prompt.isBlank() && imageUri == null && fileContent == null) return
-        // --- فحص إذا كان المستخدم يريد تشغيل أمر في Termux ---
-if (prompt.startsWith("/run ")) {
-    val cmd = prompt.removePrefix("/run ").trim()
-    if (cmd.isNotEmpty()) {
-        // إرسال الأمر إلى Termux
-        TermuxBridgeAdapter.sendCustomApprovedCommand(context, cmd, "user-command", selectedId)
-        
-        // إضافة رسالة توضيحية في المحادثة
-        val thread = threads.first { it.id == selectedId }
-        val updated = thread.copy(messages = thread.messages + ChatMessage("tool", "⚙️ Requested Termux command:\n$cmd"))
-        threads = threads.map { t -> if (t.id == selectedId) updated else t }
-        
-        // تفريغ مربع النص
-        draft = ""
-    }
-    return // إيقاف التنفيذ هنا لكي لا يرسل للذكاء الاصطناعي
-}
+        // Only fixed, read-only diagnostics are accepted from chat. Arbitrary shell text is never executed.
+        if (prompt.startsWith("/run ")) {
+            val diagnostic = prompt.removePrefix("/run ").trim()
+            val result = TermuxBridgeAdapter.sendDiagnostic(context, diagnostic, selectedId)
+            val detail = if (result.submitted) result.message else result.message
+            val thread = threads.first { it.id == selectedId }
+            val updated = thread.copy(messages = thread.messages + ChatMessage("tool", "Termux [$diagnostic]: $detail"))
+            threads = threads.map { t -> if (t.id == selectedId) updated else t }
+            draft = ""
+            return
+        }
 
         if (selected.model.isBlank()) {
             status = if (isArabic) "اختاري نموذج المحادثة أولاً." else "Select a conversation model first."
@@ -483,10 +477,14 @@ if (prompt.startsWith("/run ")) {
                 
                 val startCommand = option?.providerId?.let { store.getProviderStartCommand(it) } ?: ""
                 if (startCommand.isNotBlank()) {
-                    status = if (isArabic) "جاري تشغيل الأداة المحلية..." else "Starting local tool..."
-                    TermuxBridgeAdapter.sendCustomApprovedCommand(context, startCommand, "auto-start", selectedId)
-                    delay(3000)
-                    status = ""
+                    status = if (isArabic) "جاري محاولة تشغيل الخدمة المحلية المسموح بها..." else "Starting an allowlisted local service..."
+                    val startResult = TermuxBridgeAdapter.sendKnownServiceStart(context, option?.providerId.orEmpty(), selectedId)
+                    if (startResult.submitted) {
+                        delay(3000)
+                    } else {
+                        status = startResult.message
+                    }
+                    if (startResult.submitted) status = ""
                 }
 
                 val response = withContext(Dispatchers.IO) {

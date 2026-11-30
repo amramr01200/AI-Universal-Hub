@@ -1,10 +1,5 @@
 package com.aiuniversalhub.net
 
-import android.content.Context
-import com.aiuniversalhub.runtime.TermuxBridgeAdapter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,26 +41,7 @@ class AiClient {
         return builder
     }
 
-    // دالة جديدة: إرسال الطلب عبر Termux Bridge لتجاوز حظر الشبكة
-    private suspend fun sendViaTermux(context: Context, endpointUrl: String, payload: String): String = withContext(Dispatchers.IO) {
-        // نستخدم أمر curl لإرسال الطلب. نستخدم Base64 لتجنب مشاكل علامات التنصيص
-        val base64Payload = android.util.Base64.encodeToString(payload.toByteArray(), android.util.Base64.NO_WRAP)
-        val command = "echo '$base64Payload' | base64 -d | curl -s -X POST '$endpointUrl' -H 'Content-Type: application/json' -d @-"
-        
-        val result = TermuxBridgeAdapter.sendCustomApprovedCommand(context, command, "ollama-chat", -1)
-        if (!result.submitted) throw Exception("فشل إرسال الأمر إلى Termux: ${result.message}")
-        
-        // انتظار بسيط ليقوم Termux بتنفيذ الأمر (سنعتمد على TermuxResultReceiver لاحقاً في التطبيق الكامل)
-        delay(5000) 
-        
-        // في هذا الحل السريع، سنقرأ النتيجة من الذاكرة المشتركة (SharedPreferences)
-        // ملاحظة: هذا يتطلب تعديل TermuxResultReceiver ليكون متزامناً، ولكن للتبسيط سنستخدم شبكة OkHttp إذا كان الرابط خارجياً
-        throw Exception("تم إرسال الأمر لـ Termux، يرجى تحديث النتيجة من الشاشة")
-    }
-
     fun listModels(baseUrl: String, apiKey: String): String {
-        // إذا كان الرابط محلياً، نستخدم OkHttp (لأننا في AiClient لا نملك Context)
-        // في التطبيق الحقيقي، يجب استخدام Termux Bridge هنا
         http.newCall(requestBuilder(baseUrl, apiKey, "/models").get().build()).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) error(providerError(response.code, body))
@@ -96,13 +72,13 @@ class AiClient {
                 }
             }
         } catch (_: Exception) { return emptyList() }
-        
+
         return (0 until data.length()).mapNotNull { index ->
             val item = data.optJSONObject(index) ?: return@mapNotNull null
             val rawId = listOf("id", "name", "model").firstNotNullOfOrNull { field ->
                 item.optString(field).takeIf { it.isNotBlank() && it != "null" }
             } ?: return@mapNotNull null
-            
+
             var cleanId = rawId
             if (cleanId.startsWith("models/")) cleanId = cleanId.removePrefix("models/")
             cleanId.takeIf { it.isNotBlank() && it != "/" }

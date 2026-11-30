@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Observes validated internet connectivity and VPN transport changes.
@@ -25,6 +27,7 @@ class NetworkStateMonitor(context: Context) {
     private val manager = context.applicationContext
         .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var callback: ConnectivityManager.NetworkCallback? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Synchronized
     fun start(listener: Listener) {
@@ -69,6 +72,7 @@ class NetworkStateMonitor(context: Context) {
             if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) == true) add("bluetooth")
             if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) add("vpn")
         }
-        listener.onNetworkStateChanged(State(hasInternet, validated, "vpn" in transports, transports))
+        val state = State(hasInternet, validated, "vpn" in transports, transports)
+        mainHandler.post { listener.onNetworkStateChanged(state) }
     }
 }

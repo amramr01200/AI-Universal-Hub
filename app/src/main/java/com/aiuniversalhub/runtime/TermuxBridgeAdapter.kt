@@ -8,6 +8,10 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicInteger
 
+/**
+ * Narrow Termux bridge. Only catalogued package actions and fixed diagnostics
+ * are accepted; callers cannot submit arbitrary shell strings.
+ */
 object TermuxBridgeAdapter {
     const val TERMUX_PACKAGE = "com.termux"
     private const val ACTION_RUN_COMMAND = "com.termux.RUN_COMMAND"
@@ -27,19 +31,23 @@ object TermuxBridgeAdapter {
     fun canRunCommands(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, "com.termux.permission.RUN_COMMAND") == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Submits only a command that exactly matches an installed catalog entry.
+     * The user must invoke this action from the UI and grant Termux permission.
+     */
     fun sendApprovedCommand(context: Context, componentId: String, conversationId: Int = -1): Result {
         if (!isInstalled(context)) return Result(false, "Termux is not installed.")
         if (!canRunCommands(context)) return Result(false, "Grant Termux RUN_COMMAND permission to AI Universal Hub, then retry.")
         val component = RuntimeCatalog.components.firstOrNull { it.id == componentId }
             ?: return Result(false, "Unknown package component.")
         val command = component.installCommand
-        if (command !in RuntimeCatalog.components.map { it.installCommand }.toSet()) {
+        if (command.isBlank() || RuntimeCatalog.components.none { it.installCommand == command }) {
             return Result(false, "Command is not in the approved package catalog.")
         }
         return submit(context, command, "/data/data/com.termux/files/home", "catalog:$componentId", conversationId)
     }
 
-    // Fixed, read-only diagnostics only; no arbitrary shell input is accepted.
+    /** Fixed, read-only diagnostics only; no arbitrary shell input is accepted. */
     fun sendDiagnostic(context: Context, diagnosticId: String, conversationId: Int = -1): Result {
         if (!isInstalled(context)) return Result(false, "Termux is not installed.")
         if (!canRunCommands(context)) return Result(false, "Grant Termux RUN_COMMAND permission to AI Universal Hub, then retry.")
@@ -51,16 +59,6 @@ object TermuxBridgeAdapter {
             else -> return Result(false, "Diagnostic is not allowlisted.")
         }
         return submit(context, command, "/data/data/com.termux/files/home", "diagnostic:$diagnosticId", conversationId)
-    }
-
-    // دالة جديدة: تسمح بإرسال أمر التشغيل الذي وافق عليه المستخدم مسبقاً (مثل ollama serve)
-    fun sendCustomApprovedCommand(context: Context, command: String, label: String, conversationId: Int = -1): Result {
-        if (!isInstalled(context)) return Result(false, "Termux is not installed.")
-        if (!canRunCommands(context)) return Result(false, "Grant Termux RUN_COMMAND permission to AI Universal Hub, then retry.")
-        if (command.isBlank()) return Result(false, "Command is blank.")
-        
-        // نستخدم دالة submit لإرسال الأمر في الخلفية
-        return submit(context, command, "/data/data/com.termux/files/home", label, conversationId)
     }
 
     private fun submit(context: Context, command: String, workDir: String, label: String, conversationId: Int): Result {

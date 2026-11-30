@@ -71,7 +71,7 @@ class SupabaseAuthClient(
             .header("Accept", "application/json")
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        http.newCall(request).execute().use { response ->
+        return http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 error("Supabase sign-in/refresh failed (HTTP ${response.code}). Check the account details and project Auth settings.")

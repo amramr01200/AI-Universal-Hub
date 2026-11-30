@@ -62,6 +62,20 @@ class HubKnowledgeStore(context: Context) : SQLiteOpenHelper(context.application
         writableDatabase.insertOrThrow("audit", null, v)
     }
 
+    fun hasKnowledge(id: String): Boolean = readableDatabase.query(
+        "knowledge", arrayOf("id"), "id=?", arrayOf(id), null, null, null, "1"
+    ).use { it.moveToFirst() }
+
+    fun insertKnowledgeIfMissing(item: KnowledgeItem): Boolean {
+        if (hasKnowledge(item.id)) return false
+        val values = ContentValues().apply {
+            put("id", item.id); put("category", item.category); put("title", item.title)
+            put("body", item.body); put("source", item.source)
+            put("created_at", item.createdAt); put("updated_at", System.currentTimeMillis())
+        }
+        return writableDatabase.insertWithOnConflict("knowledge", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
+
     fun deleteKnowledge(id: String): Int = writableDatabase.delete("knowledge", "id=?", arrayOf(id))
 
     fun counts(): Map<String,Int> = listOf("knowledge","lessons","projects","runs","audit").associateWith { table -> readableDatabase.rawQuery("SELECT COUNT(*) FROM $table",null).use { if(it.moveToFirst()) it.getInt(0) else 0 } }

@@ -3,6 +3,7 @@ package com.aiuniversalhub.intelligence
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 
 /** Read-only public GitHub repository reconnaissance. Never executes downloaded code. */
@@ -19,7 +20,7 @@ class GitHubProjectAnalyzer {
         val readmeText=readme?.let { runCatching { String(android.util.Base64.decode(it.optString("content").replace("\n",""),android.util.Base64.DEFAULT)) }.getOrDefault("") }.orEmpty()
         val languages=runCatching { get("https://api.github.com/repos/$owner/$repo/languages") }.getOrNull()
         val tech=languages?.keys()?.asSequence()?.toList().orEmpty()
-        val files=runCatching { get("https://api.github.com/repos/$owner/$repo/contents") }.getOrNull()
+        val files=runCatching { getArray("https://api.github.com/repos/$owner/$repo/contents") }.getOrNull()
         val names=mutableListOf<String>(); if(files!=null) for(i in 0 until files.length()) names+=files.optJSONObject(i)?.optString("name").orEmpty()
         val signals=listOf("Android" to ("build.gradle" in names || "app" in names),"Kotlin" to (tech.contains("Kotlin") || readmeText.contains("kotlin",true)),"Python" to ("requirements.txt" in names || "pyproject.toml" in names),"Node.js" to ("package.json" in names),"Termux" to readmeText.contains("termux",true))
         val compatibility=buildList { if(signals.first { it.first=="Android" }.second) add("يحتوي مؤشرات مشروع Android") else add("لا يظهر هيكل Android واضح في المستوى الأعلى"); if(signals.first { it.first=="Termux" }.second) add("يشير README إلى Termux"); add("يلزم فحص ملفات البناء والاعتماديات قبل تأكيد التوافق") }.joinToString("؛ ")

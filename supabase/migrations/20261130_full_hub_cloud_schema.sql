@@ -2,6 +2,26 @@
 -- Apply only after reviewing in the Supabase SQL editor.
 -- Uses the signed-in user's Auth identity and RLS; never store API/provider secrets here.
 
+-- The REST adapter's knowledge table is included here so a fresh project can sync.
+create table if not exists public.hub_knowledge (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  category text not null,
+  title text not null,
+  body text not null,
+  source text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists hub_knowledge_user_updated_idx
+  on public.hub_knowledge(user_id, updated_at desc);
+alter table public.hub_knowledge enable row level security;
+drop policy if exists "user owns rows" on public.hub_knowledge;
+create policy "user owns rows" on public.hub_knowledge
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+
 create table if not exists public.hub_conversations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,

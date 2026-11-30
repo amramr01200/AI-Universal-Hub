@@ -47,6 +47,22 @@ object TermuxBridgeAdapter {
         return submit(context, command, "/data/data/com.termux/files/home", "catalog:$componentId", conversationId)
     }
 
+    /**
+     * Starts only known local services. No command text is accepted from settings,
+     * chat messages, provider metadata, or remote tool output.
+     */
+    fun sendKnownServiceStart(context: Context, providerId: String, conversationId: Int = -1): Result {
+        if (!isInstalled(context)) return Result(false, "Termux is not installed.")
+        if (!canRunCommands(context)) return Result(false, "Grant Termux RUN_COMMAND permission to AI Universal Hub, then retry.")
+        val command = when (providerId) {
+            "local-ollama" -> "ollama serve"
+            "local-lm-studio" -> "lms server start"
+            "local-freellmapi" -> "cd \"\$HOME/freellmapi\" && npm run dev"
+            else -> return Result(false, "Automatic start is not allowlisted for this provider. Start it manually in Termux.")
+        }
+        return submit(context, command, "/data/data/com.termux/files/home", "service:$providerId", conversationId)
+    }
+
     /** Fixed, read-only diagnostics only; no arbitrary shell input is accepted. */
     fun sendDiagnostic(context: Context, diagnosticId: String, conversationId: Int = -1): Result {
         if (!isInstalled(context)) return Result(false, "Termux is not installed.")

@@ -45,7 +45,12 @@ class SupabaseRestClient(
     private val baseUrl = session.projectUrl.trim().trimEnd('/')
 
     init {
-        require(baseUrl.startsWith("https://")) { "Supabase project URL must use HTTPS." }
+        val parsedUrl = baseUrl.toHttpUrl()
+        require(parsedUrl.isHttps && parsedUrl.host.endsWith(".supabase.co") &&
+            parsedUrl.encodedPath == "/" && parsedUrl.querySize == 0 &&
+            parsedUrl.username.isEmpty() && parsedUrl.password.isEmpty()) {
+            "Use the HTTPS project URL from your Supabase project settings."
+        }
         require(session.publishableKey.isNotBlank()) { "Supabase publishable key is required." }
         require(session.accessToken.isNotBlank()) { "Sign in to Supabase before syncing." }
         require(userId().isNotBlank()) { "Supabase access token has no user subject." }
@@ -74,6 +79,7 @@ class SupabaseRestClient(
             .put("title", item.title.take(240))
             .put("body", item.body)
             .put("source", item.source)
+            .put("updated_at", java.time.Instant.now().toString())
         val req = request("hub_knowledge")
             .header("Prefer", "resolution=merge-duplicates,return=minimal")
             .post(row.toString().toRequestBody("application/json".toMediaType()))

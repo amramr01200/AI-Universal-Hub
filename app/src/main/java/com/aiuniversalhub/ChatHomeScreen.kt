@@ -26,7 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import com.aiuniversalhub.brain.HubKnowledgeStore
 import com.aiuniversalhub.personal.ChatAttachmentReader
+import com.aiuniversalhub.personal.PrivateCodeVault
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions

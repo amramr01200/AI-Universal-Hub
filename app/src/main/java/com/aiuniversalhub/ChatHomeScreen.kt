@@ -356,7 +356,10 @@ val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
     }
     val selected = threads.firstOrNull { it.id == selectedId } ?: threads.first()
 
-    val currentDisplayName = allGlobalModels.find { it.actualName == selected.model }?.displayName ?: selected.model
+        val currentDisplayName = allGlobalModels.find { it.actualName == selected.model }?.displayName
+        ?: allGlobalModels.firstOrNull()?.displayName
+        ?: selected.model
+.find { it.actualName == selected.model }?.displayName ?: selected.model
     LaunchedEffect(currentDisplayName, allGlobalModels) {
         onTopModelOptionsChanged(currentDisplayName, allGlobalModels.map { it.displayName })
     }
@@ -809,9 +812,11 @@ if (prompt.startsWith("/run ")) {
                                                     client.listModels(option.second, store.getApiKey(id).orEmpty())
                                                 }
                                                 val discovered = client.parseModelIds(raw)
-                                                store.saveModels(id, discovered)
+                                                                                                store.saveModels(id, discovered)
+                                                bridgeRefresh++
                                                 if (providerName == option.first) {
                                                     modelOptions = discovered
+
                                                     if (discovered.isNotEmpty() && selected.model !in discovered) {
                                                         updateSelectedModel(discovered.first())
                                                     }
@@ -959,9 +964,11 @@ if (prompt.startsWith("/run ")) {
                                     client.listModels(cleanUrl, apiKey)
                                 }
                                 val discovered = client.parseModelIds(raw)
-                                store.saveModels(id, discovered)
+                                                                store.saveModels(id, discovered)
+                                bridgeRefresh++
                                 if (providerStorageId(providerName, registeredProviders) == id) {
                                     modelOptions = discovered
+
                                     if (discovered.isNotEmpty()) updateSelectedModel(discovered.first())
                                 }
                                 status = if (discovered.isEmpty())

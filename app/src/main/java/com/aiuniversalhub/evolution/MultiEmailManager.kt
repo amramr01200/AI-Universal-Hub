@@ -121,12 +121,12 @@ class MultiEmailManager(
     }
 
     fun getAccountSecret(accountId: String): String? =
-        prefs.getString("sec_" + ("email_secret_$accountId", null) ?: singleClient.getSecret())
+        prefs.getString("sec_email_secret_$accountId", null) ?: singleClient.getSecret()
 
     fun removeAccount(accountId: String) {
         val updated = listAccounts().filterNot { it.id == accountId }
         cacheAccounts(updated)
-        prefs.edit().remove("sec_" + ("email_secret_$accountId").apply())
+        prefs.edit().remove("sec_email_secret_$accountId").apply()
         val token = bearerToken() ?: return
         val req = Request.Builder()
             .url("$supabaseRestBase/email_accounts?account_id=eq.$accountId")
@@ -152,12 +152,12 @@ class MultiEmailManager(
 
         for (acc in active) {
             val secret = getAccountSecret(acc.id)
-            if (secret.isNullOrBlank()) { errors.add("${acc.emailAddress}: missing app secret") continue
+            if (secret.isNullOrBlank()) { errors.add("${acc.emailAddress}: missing app secret"); continue
             }
             singleClient.saveConfig( EmailAccountConfig(     emailAddress = acc.emailAddress,     imapHost = acc.imapHost,     imapPort = acc.imapPort,     smtpHost = acc.smtpHost,     smtpPort = acc.smtpPort ), secret
             )
             val res = singleClient.fetchRecentSubjects(maxSubjectsPerAccount)
-            if (res.ok) { succeeded++ totalSubjects += res.recentSubjects.size aggregatedLines.add("[${acc.label} | ${acc.emailAddress} -> ${acc.linkedSpaceId}]: ${res.recentSubjects.joinToString(" ; ")}")
+            if (res.ok) { succeeded++; totalSubjects += res.recentSubjects.size; aggregatedLines.add("[${acc.label} | ${acc.emailAddress} -> ${acc.linkedSpaceId}]: ${res.recentSubjects.joinToString(" ; ")}")
             } else { errors.add("${acc.emailAddress}: ${res.message}")
             }
         }

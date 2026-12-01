@@ -159,7 +159,7 @@ class StoragePoolManager(
         cacheLocalSpaces(sorted)
 
         if (!apiKeyOrToken.isNullOrBlank()) {
-            prefs.edit().putString("sec_" + ("storage_space_key_${space.id}", apiKeyOrToken.trim().apply()))
+            prefs.edit().putString("sec_storage_space_key_${space.id}", apiKeyOrToken.trim()).apply()
         }
 
         val token = bearerToken()
@@ -234,13 +234,13 @@ class StoragePoolManager(
         }
     }
 
-    fun getSpaceSecret(spaceId: String): String? = prefs.getString("sec_" + ("storage_space_key_$spaceId", null))
+    fun getSpaceSecret(spaceId: String): String? = prefs.getString("sec_storage_space_key_$spaceId", null)
 
     fun removeSpace(spaceId: String) {
         if (spaceId == "supabase-primary") return
         val updated = readCachedSpaces().filterNot { it.id == spaceId }
         cacheLocalSpaces(updated)
-        prefs.edit().remove("sec_" + ("storage_space_key_$spaceId").apply())
+        prefs.edit().remove("sec_storage_space_key_$spaceId").apply()
         val token = bearerToken() ?: return
         val req = Request.Builder()
             .url("$supabaseRestBase/storage_spaces?space_id=eq.$spaceId")

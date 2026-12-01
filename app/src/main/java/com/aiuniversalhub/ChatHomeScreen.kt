@@ -188,6 +188,9 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
     } ?: providerOptions.first()
     var providerName by remember { mutableStateOf(initialProvider.first) }
     var showAddProvider by remember { mutableStateOf(false) }
+    var showAddManualModel by remember { mutableStateOf(false) }
+    var manualModelName by remember { mutableStateOf("") }
+    var exportStatus by remember { mutableStateOf("") }
     var newProviderName by remember { mutableStateOf("") }
     var newProviderUrl by remember { mutableStateOf("") }
     var newProviderKey by remember { mutableStateOf("") }
@@ -624,6 +627,74 @@ if (prompt.startsWith("/run ")) {
                 }
             }
             HorizontalDivider()
+            val currentModelName = selected.model.trim()
+            if (currentModelName.isBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (isArabic) "لا يوجد نموذج" else "No model",
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedButton(onClick = { showAddManualModel = true }) {
+                        Text(if (isArabic) "＋ إضافة نموذج" else "＋ Add model")
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { jsonPicker.launch("application/json") }
+                ) {
+                    Text(if (isArabic) "استيراد ملف" else "Import file")
+                }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        try {
+                            val keyId = providerStorageId(providerName, registeredProviders)
+                            val rootObj = org.json.JSONObject().apply {
+                                put("version", 1)
+                                put("selectedProvider", providerName)
+                                put("selectedModel", selected.model)
+                                val arr = org.json.JSONArray()
+                                val allIds = (registeredProviders.map { it.id } + keyId).distinct()
+                                allIds.forEach { pid ->
+                                    val pObj = org.json.JSONObject().apply {
+                                        put("id", pid)
+                                        put("name", if (pid == keyId) providerName else (registeredProviders.find { it.id == pid }?.name ?: pid))
+                                        put("baseUrl", if (pid == keyId) baseUrl.trim() else store.getProviderUrl(pid, ""))
+                                        put("apiKey", if (pid == keyId) apiKey.trim() else (store.getApiKey(pid) ?: ""))
+                                        put("models", org.json.JSONArray(store.getModels(pid)))
+                                    }
+                                    arr.put(pObj)
+                                }
+                                put("providers", arr)
+                            }
+                            val dlDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                            dlDir.mkdirs()
+                            val outFile = java.io.File(dlDir, "ai_hub_models_keys.json")
+                            outFile.writeText(rootObj.toString(2), Charsets.UTF_8)
+                            exportStatus = if (isArabic) "تم التصدير إلى: ${outFile.absolutePath}" else "Exported to: ${outFile.absolutePath}"
+                        } catch (ex: Exception) {
+                            exportStatus = ex.message ?: "Export failed"
+                        }
+                    }
+                ) {
+                    Text(if (isArabic) "تصدير ملف" else "Export file")
+                }
+            }
+            if (exportStatus.isNotBlank()) {
+                Text(exportStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
             LazyColumn(
                 state = messageListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -908,8 +979,58 @@ if (prompt.startsWith("/run ")) {
                         Text(if (isArabic) "＋ إضافة مزود باسم جديد" else "＋ Add provider with custom name")
                     }
                     
-                    OutlinedButton(onClick = { jsonPicker.launch("application/json") }) {
-                        Text(if (isArabic) "＋ استيراد مزودين من ملف JSON" else "＋ Import providers from JSON")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { jsonPicker.launch("application/json") }) {
+                            Text(if (isArabic) "استيراد JSON" else "Import JSON")
+                        }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                            try {
+                                val keyId = providerStorageId(providerName, registeredProviders)
+                                val rootObj = org.json.JSONObject().apply {
+                                    put("version", 1)
+                                    put("selectedProvider", providerName)
+                                    put("selectedModel", selected.model)
+                                    val arr = org.json.JSONArray()
+                                    val allIds = (registeredProviders.map { it.id } + keyId).distinct()
+                                    allIds.forEach { pid ->
+                                        val pObj = org.json.JSONObject().apply {
+                                            put("id", pid)
+                                            put("name", if (pid == keyId) providerName else (registeredProviders.find { it.id == pid }?.name ?: pid))
+                                            put("baseUrl", if (pid == keyId) baseUrl.trim() else store.getProviderUrl(pid, ""))
+                                            put("apiKey", if (pid == keyId) apiKey.trim() else (store.getApiKey(pid) ?: ""))
+                                            put("models", org.json.JSONArray(store.getModels(pid)))
+                                        }
+                                        arr.put(pObj)
+                                    }
+                                    put("providers", arr)
+                                }
+                                val dlDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                dlDir.mkdirs()
+                                val outFile = java.io.File(dlDir, "ai_hub_models_keys.json")
+                                outFile.writeText(rootObj.toString(2), Charsets.UTF_8)
+                                exportStatus = if (isArabic) "تم التصدير إلى: ${outFile.absolutePath}" else "Exported to: ${outFile.absolutePath}"
+                            } catch (ex: Exception) {
+                                exportStatus = ex.message ?: "Export failed"
+                            }
+                        }) {
+                            Text(if (isArabic) "تصدير JSON" else "Export JSON")
+                        }
+                    }
+                    if (exportStatus.isNotBlank()) {
+                        Text(exportStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (modelOptions.isEmpty()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                if (isArabic) "لا يوجد نموذج" else "No model",
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            OutlinedButton(onClick = { showAddManualModel = true }) {
+                                Text(if (isArabic) "＋ إضافة نموذج" else "＋ Add model")
+                            }
+                        }
                     }
 
                     OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("Base URL") }, singleLine = true)
@@ -939,6 +1060,7 @@ if (prompt.startsWith("/run ")) {
                             store.saveModels(keyId, discovered)
                             registeredProviders = store.listProviders()
                             modelOptions = discovered
+                            bridgeRefresh++
                             if (discovered.isNotEmpty() && selected.model !in discovered) {
                                 updateSelectedModel(discovered.first())
                             }
@@ -958,6 +1080,42 @@ if (prompt.startsWith("/run ")) {
                 }) { Text(if (busy) (if (isArabic) "جاري الجلب..." else "Fetching...") else (if (isArabic) "حفظ وجلب النماذج" else "Save & Fetch Models")) }
             },
             dismissButton = { TextButton(onClick = { showSettings = false }) { Text(if (isArabic) "إغلاق" else "Close") } }
+        )
+    }
+
+    if (showAddManualModel) {
+        AlertDialog(
+            onDismissRequest = { showAddManualModel = false; manualModelName = "" },
+            title = { Text(if (isArabic) "إضافة نموذج جديد" else "Add a new model") },
+            text = {
+                OutlinedTextField(
+                    value = manualModelName,
+                    onValueChange = { manualModelName = it },
+                    label = { Text(if (isArabic) "اسم النموذج (مثال: qwen2.5-coder:1.5b)" else "Model name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cleanModel = manualModelName.trim()
+                    if (cleanModel.isNotBlank()) {
+                        val keyId = providerStorageId(providerName, registeredProviders)
+                        val updatedModels = (modelOptions + cleanModel).distinct()
+                        store.saveModels(keyId, updatedModels)
+                        modelOptions = updatedModels
+                        registeredProviders = store.listProviders()
+                        updateSelectedModel(cleanModel)
+                        bridgeRefresh++
+                        manualModelName = ""
+                        showAddManualModel = false
+                    }
+                }) { Text(if (isArabic) "إضافة وتحديد" else "Add & Select") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddManualModel = false; manualModelName = "" }) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            }
         )
     }
 

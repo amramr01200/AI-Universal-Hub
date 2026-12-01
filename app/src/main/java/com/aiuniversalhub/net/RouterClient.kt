@@ -25,8 +25,11 @@ class RouterClient(
 ) {
     private val routerUrl = "https://rfijihdhsceefoyhuyer.supabase.co/functions/v1/router"
     private val http = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(150, TimeUnit.SECONDS)
+        .writeTimeout(45, TimeUnit.SECONDS)
+        .callTimeout(180, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 

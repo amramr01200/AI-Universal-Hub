@@ -80,7 +80,29 @@ class MultiEmailManager(
     fun listAccounts(): List<EmailAccountProfile> {
         val raw = prefs.getString("email_accounts_cache_json", null)
         if (!raw.isNullOrBlank()) {
-            return try { val arr = JSONArray(raw) buildList {     for (i in 0 until arr.length()) {         val o = arr.optJSONObject(i) ?: continue         val addr = o.optString("emailAddress").trim()         if (addr.isNotEmpty()) {             add(                 EmailAccountProfile(                     id = o.optString("id", "acc_$i"),                     label = o.optString("label", addr),                     emailAddress = addr,                     imapHost = o.optString("imapHost", "imap.gmail.com"),                     imapPort = o.optInt("imapPort", 993),                     smtpHost = o.optString("smtpHost", "smtp.gmail.com"),                     smtpPort = o.optInt("smtpPort", 465),                     enabled = o.optBoolean("enabled", true),                     linkedSpaceId = o.optString("linkedSpaceId", "supabase-primary")                 )             )         }     } }
+            return try {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val addr = o.optString("emailAddress").trim()
+                        if (addr.isNotEmpty()) {
+                            add(
+                                EmailAccountProfile(
+                                    id = o.optString("id", "acc_$i"),
+                                    label = o.optString("label", addr),
+                                    emailAddress = addr,
+                                    imapHost = o.optString("imapHost", "imap.gmail.com"),
+                                    imapPort = o.optInt("imapPort", 993),
+                                    smtpHost = o.optString("smtpHost", "smtp.gmail.com"),
+                                    smtpPort = o.optInt("smtpPort", 465),
+                                    enabled = o.optBoolean("enabled", true),
+                                    linkedSpaceId = o.optString("linkedSpaceId", "supabase-primary")
+                                )
+                            )
+                        }
+                    }
+                }
             } catch (_: Exception) { emptyList()
             }
         }

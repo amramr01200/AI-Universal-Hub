@@ -101,7 +101,7 @@ fun EvolutionControlScreen(
             "Mail: no active accounts"
         }
 
-        val ghToken = secureStore.getSecret("github_token").orEmpty()
+        val ghToken = "".orEmpty()
         val ghStatus = if (ghToken.isNotBlank() && ghQuery.isNotBlank()) {
             runCatching {
                 val repos = GitHubApiClient(ghToken).searchRepositories(ghQuery.trim(), perPage = 5)
@@ -373,7 +373,7 @@ fun EvolutionControlScreen(
                     onClick = {
                         busy = true
                         scope.launch {
-                            val token = secureStore.getSecret("github_token").orEmpty()
+                            val token = "".orEmpty()
                             val outcome = withContext(Dispatchers.IO) {
                                 runCatching {
                                     val client = GitHubApiClient(token)

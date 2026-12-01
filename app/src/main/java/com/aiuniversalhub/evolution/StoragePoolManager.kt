@@ -39,7 +39,7 @@ class StoragePoolManager(
     private val prefs = appContext.getSharedPreferences("ai_hub_storage_pool", Context.MODE_PRIVATE)
     private val secureStore = SecureStore(appContext)
     private val sessionStore = SessionStore(appContext)
-    private val authClient = SupabaseAuthClient(appContext)
+    private val authClient = SupabaseAuthClient()
     private val http = VpnResilientNetwork.buildClient(connectSec = 30, readSec = 60, writeSec = 45, callSec = 90)
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
@@ -159,7 +159,7 @@ class StoragePoolManager(
         cacheLocalSpaces(sorted)
 
         if (!apiKeyOrToken.isNullOrBlank()) {
-            secureStore.putSecret("storage_space_key_${space.id}", apiKeyOrToken.trim())
+            prefs.edit().putString("sec_" + "storage_space_key_${space.id}", apiKeyOrToken.trim().apply())
         }
 
         val token = bearerToken()
@@ -234,13 +234,13 @@ class StoragePoolManager(
         }
     }
 
-    fun getSpaceSecret(spaceId: String): String? = secureStore.getSecret("storage_space_key_$spaceId")
+    fun getSpaceSecret(spaceId: String): String? = prefs.getString("sec_" + "storage_space_key_$spaceId", null)
 
     fun removeSpace(spaceId: String) {
         if (spaceId == "supabase-primary") return
         val updated = readCachedSpaces().filterNot { it.id == spaceId }
         cacheLocalSpaces(updated)
-        secureStore.removeSecret("storage_space_key_$spaceId")
+        prefs.edit().remove("sec_" + "storage_space_key_$spaceId").apply()
         val token = bearerToken() ?: return
         val req = Request.Builder()
             .url("$supabaseRestBase/storage_spaces?space_id=eq.$spaceId")

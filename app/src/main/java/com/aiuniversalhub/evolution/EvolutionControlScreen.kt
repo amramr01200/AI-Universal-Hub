@@ -17,6 +17,7 @@ import com.aiuniversalhub.data.SecureStore
 import com.aiuniversalhub.integrations.GitHubApiClient
 import com.aiuniversalhub.personal.InstalledAppsBridge
 import com.aiuniversalhub.personal.PrivateCodeVault
+import com.aiuniversalhub.personal.TermuxBridgeManager
 import com.aiuniversalhub.personal.WebResearchBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +73,8 @@ fun EvolutionControlScreen(
     val codeVault = remember { PrivateCodeVault(context, knowledgeStore, storagePool) }
     val appsBridge = remember { InstalledAppsBridge(context) }
     val webResearch = remember { WebResearchBridge(knowledgeStore, storagePool) }
+    val termuxBridge = remember { TermuxBridgeManager(context, knowledgeStore, storagePool) }
+    var termuxEntries by remember { mutableStateOf(termuxBridge.listSavedEntries()) }
 
     var busy by remember { mutableStateOf(false) }
     var vaultTitle by remember { mutableStateOf("") }
@@ -627,6 +630,46 @@ fun EvolutionControlScreen(
                             Text(if (isArabic) "فتح" else "Launch")
                         }
                     }
+                }
+            }
+        }
+
+        // 9. ربط وحفظ أدوات ونماذج Termux تلقائياً دون إعادة تنزيل
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (isArabic) "9. ربط وحفظ أدوات ونماذج Termux (${termuxEntries.size})" else "9. Termux Tools & Models Link (${termuxEntries.size})",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = if (isArabic)
+                        "يحفظ ويحدّث مسارات وطرق الربط مع Termux تلقائياً عند التشغيل ولا يطلب إعادة التنزيل."
+                    else
+                        "Saves and updates Termux tool/model routes automatically on startup without re-downloading.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            val rep = withContext(Dispatchers.IO) {
+                                termuxBridge.bootstrapOnAppStart(forceRefresh = true)
+                            }
+                            termuxEntries = termuxBridge.listSavedEntries()
+                            refreshCounters()
+                            statusLog = "${rep.readyCount}/${rep.checkedCount} ready | ${rep.missingCount} route-saved"
+                            busy = false
+                        }
+                    }
+                ) {
+                    Text(if (isArabic) "تحديث وفحص ربط Termux" else "Refresh Termux Links")
+                }
+                termuxEntries.take(8).forEach { entry ->
+                    Text(
+                        text = "• [${entry.kind}] ${entry.name} (${entry.linkMethod}) — ${if (entry.isAvailableLocally) "متاح" else "محفوظ"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }

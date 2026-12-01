@@ -40,7 +40,7 @@ fun BrainControlScreen(isArabic:Boolean) {
             Text(counts.value.entries.joinToString("  •  ") { "${it.key}: ${it.value}" })
             OutlinedTextField(value=task,onValueChange={task=it},modifier=Modifier.fillMaxWidth(),label={Text(if(isArabic) "اكتب المهمة التي تريد من العقل تنفيذها" else "Describe a task")},minLines=2)
             Button(onClick={runCatching { plan=brain.plan(task); brain.record(plan!!,"planned","Plan generated"); status="تم إنشاء خطة؛ لم يتم تشغيل إجراءات خارجية." }.onFailure { status=it.message.orEmpty() }},enabled=task.isNotBlank()) { Text(if(isArabic) "حلّل المهمة وأنشئ خطة" else "Plan task") }
-            plan?.let { p -> Text("الخطة:",style=MaterialTheme.typography.titleMedium); p.steps.forEachIndexed { i,s -> Text("${i+1}. $s") }; if(p.relevantMemory.isNotEmpty()) Text("معرفة مرتبطة: ${p.relevantMemory.size}") }
+            plan?.let { p -> Text("الخطة:",style=MaterialTheme.typography.titleMedium); p.steps.forEachIndexed { i,s -> Text("${i+1}. $s") }; if(p.(relevantMemory?.toString()?.isNotEmpty() == true)) Text("معرفة مرتبطة: ${p.relevantMemory.size}") }
             if(status.isNotBlank()) Text(status,color=MaterialTheme.colorScheme.secondary)
         } } }
         item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {

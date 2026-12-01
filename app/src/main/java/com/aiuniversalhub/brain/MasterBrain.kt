@@ -1,5 +1,7 @@
 package com.aiuniversalhub.brain
 
+import com.aiuniversalhub.brain.KnowledgeItem
+
 /** Plans tasks and delegates only to explicitly registered capabilities. */
 class MasterBrain(private val memory: HubKnowledgeStore, private val tools: List<BrainTool> = emptyList()) {
     fun plan(request: String): BrainPlan {

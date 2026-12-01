@@ -1,5 +1,15 @@
 package com.aiuniversalhub.brain
 
+data class KnowledgeItem(
+    val id: String = "",
+    val category: String = "general",
+    val title: String = "",
+    val body: String = "",
+    val source: String = "hub",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase

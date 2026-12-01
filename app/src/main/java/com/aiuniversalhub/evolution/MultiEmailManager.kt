@@ -99,7 +99,7 @@ class MultiEmailManager(
         cacheAccounts(updated)
 
         if (!appPasswordOrToken.isNullOrBlank()) {
-            prefs.edit().putString("sec_" + "email_secret_${normalized.id}", appPasswordOrToken.trim().apply())
+            prefs.edit().putString("sec_" + ("email_secret_${normalized.id}", appPasswordOrToken.trim().apply())
         }
 
         val token = bearerToken()
@@ -121,12 +121,12 @@ class MultiEmailManager(
     }
 
     fun getAccountSecret(accountId: String): String? =
-        prefs.getString("sec_" + "email_secret_$accountId", null) ?: singleClient.getSecret()
+        prefs.getString("sec_" + ("email_secret_$accountId", null) ?: singleClient.getSecret()
 
     fun removeAccount(accountId: String) {
         val updated = listAccounts().filterNot { it.id == accountId }
         cacheAccounts(updated)
-        prefs.edit().remove("sec_" + "email_secret_$accountId").apply()
+        prefs.edit().remove("sec_" + ("email_secret_$accountId").apply()
         val token = bearerToken() ?: return
         val req = Request.Builder()
             .url("$supabaseRestBase/email_accounts?account_id=eq.$accountId")

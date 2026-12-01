@@ -163,7 +163,7 @@ class MultiEmailManager(
         }
 
         if (aggregatedLines.isNotEmpty()) {
-            storagePool?.storeKnowledgeResilient( category = "federated-email-mesh", title = "Aggregated scan across $succeeded/${active.size} email accounts", body = aggregatedLines.joinToString("\n")"), source = "MultiEmailManager"
+            storagePool?.storeKnowledgeResilient( category = "federated-email-mesh", title = "Aggregated scan across $succeeded/${active.size} email accounts", body = aggregatedLines.joinToString("\n"), source = "MultiEmailManager"
             )            )
         }
 

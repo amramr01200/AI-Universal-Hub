@@ -356,10 +356,9 @@ val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
     }
     val selected = threads.firstOrNull { it.id == selectedId } ?: threads.first()
 
-        val currentDisplayName = allGlobalModels.find { it.actualName == selected.model }?.displayName
+            val currentDisplayName = allGlobalModels.find { it.actualName == selected.model }?.displayName
         ?: allGlobalModels.firstOrNull()?.displayName
         ?: selected.model
-.find { it.actualName == selected.model }?.displayName ?: selected.model
     LaunchedEffect(currentDisplayName, allGlobalModels) {
         onTopModelOptionsChanged(currentDisplayName, allGlobalModels.map { it.displayName })
     }

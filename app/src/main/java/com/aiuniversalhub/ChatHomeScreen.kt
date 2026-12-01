@@ -28,7 +28,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import com.aiuniversalhub.data.SecureStore
 import com.aiuniversalhub.data.ToolAnalyzer
-import com.aiuniversalhub.net.AiClient
+import com.aiuniversalhub.auth.SessionStore
+import com.aiuniversalhub.net.*
+
 import com.aiuniversalhub.net.LiveSearchClient
 import com.aiuniversalhub.runtime.TermuxBridgeAdapter
 import com.aiuniversalhub.tasks.TaskScheduler
@@ -132,6 +134,14 @@ fun ChatHomeScreen(isArabic: Boolean, openAiSettings: Boolean = false, onAiSetti
     val context = LocalContext.current
     val store = remember { SecureStore(context) }
     val client = remember { AiClient() }
+    val sessionStore = remember { SessionStore(context) }
+    val supaAuth = remember { SupabaseAuthClient() }
+    val routerClient = remember { RouterClient(sessionStore, supaAuth) }
+    var useRouter by remember { mutableStateOf(false) }
+    var supaEmail by remember { mutableStateOf(sessionStore.load()?.userEmail ?: "") }
+    var showSupaDlg by remember { mutableStateOf(false) }
+    var inEmail by remember { mutableStateOf("amramr01200@gmail.com") }
+    var inPass by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var threads by remember {
     mutableStateOf(loadChatThreads(context).ifEmpty {
@@ -491,6 +501,13 @@ if (prompt.startsWith("/run ")) {
                     status = ""
                 }
 
+                if (useRouter && imageUri == null) {
+                    val res = withContext(Dispatchers.IO) { routerClient.chat(prompt = userText) }
+                    usageLabel = "${res.provider} • ${res.model} • ${res.latencyMs}ms"
+                    val ans = res.content.replace(Regex("(?s)<thought>.*?</thought>"), "").trim().ifBlank { res.content }
+                    threads = threads.map { t -> if (t.id == targetThreadId) t.copy(messages = t.messages + ChatMessage("assistant", ans)) else t }
+                    status = ""
+                } else {
                 val response = withContext(Dispatchers.IO) {
                     if (imageUri != null) {
                         val bytes = context.contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
@@ -520,6 +537,7 @@ if (prompt.startsWith("/run ")) {
                     if (t.id == targetThreadId) t.copy(messages = t.messages + ChatMessage("assistant", answer)) else t
                 }
                 status = ""
+                }
             } catch (ex: Exception) {
                 status = ex.message ?: if (isArabic) "فشل الاتصال" else "Connection failed"
             } finally {
@@ -652,6 +670,30 @@ if (prompt.startsWith("/run ")) {
             }
             if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             if (usageLabel.isNotBlank()) Text(usageLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = useRouter, onClick = { if (!useRouter && sessionStore.load() == null) showSupaDlg = true else useRouter = !useRouter },
+                    label = { Text(if (useRouter) "⚡ Router (ON)" else "⚡ Smart Router") })
+                TextButton(onClick = {
+                    if (supaEmail.isNotBlank()) { sessionStore.clear(); supaEmail = ""; useRouter = false } else showSupaDlg = true
+                }) { Text(if (supaEmail.isNotBlank()) "Logout" else "Supabase Login") }
+            }
+            if (showSupaDlg) AlertDialog(
+                onDismissRequest = { showSupaDlg = false },
+                title = { Text("Supabase Login") },
+                text = { Column {
+                    OutlinedTextField(value = inEmail, onValueChange = { inEmail = it }, label = { Text("Email") })
+                    OutlinedTextField(value = inPass, onValueChange = { inPass = it }, label = { Text("Password") })
+                }},
+                confirmButton = { Button(onClick = {
+                    showSupaDlg = false; busy = true
+                    scope.launch {
+                        try {
+                            val s = withContext(Dispatchers.IO) { supaAuth.login(inEmail.trim(), inPass) }
+                            sessionStore.save(s); supaEmail = s.userEmail; useRouter = true; inPass = ""; status = ""
+                        } catch (e: Exception) { status = e.message ?: "Login error" } finally { busy = false }
+                    }
+                }) { Text("Login") } }
+            )
             if (pendingImage != null) Text(if (isArabic) "صورة جاهزة للإرفاق" else "Image ready to attach", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
             if (pendingTextFileName != null) Text(if (isArabic) "ملف جاهز للإرفاق: $pendingTextFileName" else "File ready to attach: $pendingTextFileName", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
 

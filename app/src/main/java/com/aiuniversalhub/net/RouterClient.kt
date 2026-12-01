@@ -23,7 +23,7 @@ class RouterClient(
     private val sessionStore: SessionStore,
     private val authClient: SupabaseAuthClient
 ) {
-    private val routerUrl = "https://" + "rfijihdhsceefoyhuyer" + ".supabase.co/functions/v1/router"
+    private val routerUrl = "https://rfijihdhsceefoyhuyer.supabase.co/functions/v1/router"
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)

@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class SupabaseAuthClient {
-    private val supabaseUrl = "https://" + "rfijihdhsceefoyhuyer" + ".supabase.co"
+    private val supabaseUrl = "https://rfijihdhsceefoyhuyer.supabase.co"
     private val anonKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
 
     private val http = OkHttpClient.Builder()

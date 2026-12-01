@@ -665,6 +665,26 @@ fun EvolutionControlScreen(
                 ) {
                     Text(if (isArabic) "تحديث وفحص ربط Termux" else "Refresh Termux Links")
                 }
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val summary = withContext(Dispatchers.IO) {
+                                    val launchNote = termuxBridge.startOllamaAndFreeLLMImmediate()
+                                    val rep = termuxBridge.bootstrapOnAppStart(forceRefresh = true, autoStartServices = false)
+                                    val bestStr = rep.bestModel?.let { "${it.provider}:${it.modelName}" } ?: "none"
+                                    "$launchNote | Best: $bestStr"
+                                }
+                                termuxEntries = termuxBridge.listSavedEntries()
+                                refreshCounters()
+                                statusLog = summary
+                                busy = false
+                            }
+                        }
+                    ) {
+                        Text(if (isArabic) "تشغيل Ollama/FreeLLMAPI واختيار أفضل نموذج" else "Start Ollama/FreeLLMAPI & Pick Best Model")
+                    }
                 termuxEntries.take(8).forEach { entry ->
                     Text(
                         text = "• [${entry.kind}] ${entry.name} (${entry.linkMethod}) — ${if (entry.isAvailableLocally) "متاح" else "محفوظ"}",

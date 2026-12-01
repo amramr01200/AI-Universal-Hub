@@ -408,7 +408,7 @@ val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
         if (topSelectedModel.isNotBlank()) {
             val option = allGlobalModels.find { it.displayName == topSelectedModel }
             if (option != null && option.actualName != selected.model) {
-                threads = threads.map { t -> if (t.id == selectedId) t.copy(model = option.actualName) else t }
+                threads = threads.map { t -> if (t.id == selectedId) t.copy(model = (activeTermuxModel?.modelName?.takeIf { it.isNotBlank() } ?: option.actualName)) else t }
                 store.saveSelectedModel(option.providerId, option.actualName)
                 
                 if (providerName != option.providerName) {
@@ -423,7 +423,7 @@ val supabaseKey = "sb_publishable_p6SaNiMzo-EnLDJ1l5mpvg_80y-vCRL"
     }
 
     fun updateSelectedModel(value: String) {
-        threads = threads.map { t -> if (t.id == selectedId) t.copy(model = value) else t }
+        threads = threads.map { t -> if (t.id == selectedId) t.copy(model = (activeTermuxModel?.modelName?.takeIf { it.isNotBlank() } ?: value)) else t }
         store.saveSelectedModel(providerStorageId(providerName, registeredProviders), value)
     }
     fun sendMessage() {
@@ -575,7 +575,7 @@ if (prompt.startsWith("/run ")) {
                     Text(if (isArabic) "المحادثات السابقة" else "Chat history", color = androidx.compose.ui.graphics.Color(0xFFD6B56D), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         val id = nextId++
-                        threads = listOf(ChatThread(id, if (isArabic) "محادثة جديدة" else "New chat", model = allGlobalModels.firstOrNull()?.actualName ?: "")) + threads
+                        threads = listOf(ChatThread(id, if (isArabic) "محادثة جديدة" else "New chat", model = (activeTermuxModel?.modelName?.takeIf { it.isNotBlank() } ?: allGlobalModels.firstOrNull())?.actualName ?: "")) + threads
                         selectedId = id
                         pendingImage = null
                         pendingTextFileContent = null
@@ -841,7 +841,7 @@ if (prompt.startsWith("/run ")) {
             isArabic = isArabic,
             providerId = providerStorageId(providerName, registeredProviders),
             providerName = providerName,
-            model = selected.model,
+            model = (activeTermuxModel?.modelName?.takeIf { it.isNotBlank() } ?: selected.model),
             onDismiss = { showTaskManager = false }
         )
     }

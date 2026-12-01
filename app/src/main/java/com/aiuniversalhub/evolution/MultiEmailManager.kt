@@ -99,7 +99,7 @@ class MultiEmailManager(
         cacheAccounts(updated)
 
         if (!appPasswordOrToken.isNullOrBlank()) {
-            prefs.edit().putString("sec_" + ("email_secret_${normalized.id}", appPasswordOrToken.trim().apply()))
+            prefs.edit().putString("sec_email_secret_${normalized.id}", appPasswordOrToken.trim()).apply()
         }
 
         val token = bearerToken()

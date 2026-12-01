@@ -8,11 +8,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.aiuniversalhub.brain.HubKnowledgeStore
 import com.aiuniversalhub.data.SecureStore
 import com.aiuniversalhub.integrations.GitHubApiClient
+import com.aiuniversalhub.personal.InstalledAppsBridge
+import com.aiuniversalhub.personal.PrivateCodeVault
+import com.aiuniversalhub.personal.WebResearchBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,7 +68,19 @@ fun EvolutionControlScreen(
             else "Ready for storage federation, multi-email, GitHub tools, and Kotlin evolution."
         )
     }
+    val clipboard = LocalClipboardManager.current
+    val codeVault = remember { PrivateCodeVault(context, knowledgeStore, storagePool) }
+    val appsBridge = remember { InstalledAppsBridge(context) }
+    val webResearch = remember { WebResearchBridge(knowledgeStore, storagePool) }
+
     var busy by remember { mutableStateOf(false) }
+    var vaultTitle by remember { mutableStateOf("") }
+    var vaultLang by remember { mutableStateOf("kotlin") }
+    var vaultCode by remember { mutableStateOf("") }
+    var savedCodes by remember { mutableStateOf(codeVault.listCodes()) }
+
+    var webQuery by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf(appsBridge.listInstalledApps(includeSystemApps = false)) }
     var autoRunEnabled by remember { mutableStateOf(false) }
     var intervalSecText by remember { mutableStateOf("60") }
     var autoCycleCount by remember { mutableIntStateOf(0) }
@@ -446,6 +463,169 @@ fun EvolutionControlScreen(
                                 if (isArabic) "تشغيل تلقائي" else "Start Auto"
                             }
                         )
+                    }
+                }
+            }
+        }
+
+        // 6. المزود الخاص للأكواد والذاكرة (PrivateCodeVault) + نسخ ولصق
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (isArabic) "6. المزود الخاص للرد وحفظ الأكواد (${savedCodes.size})" else "6. Custom Provider Code Vault (${savedCodes.size})",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                OutlinedTextField(
+                    value = vaultTitle,
+                    onValueChange = { vaultTitle = it },
+                    label = { Text(if (isArabic) "عنوان الكود / الأداة الخاصة" else "Snippet / tool title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = vaultLang,
+                    onValueChange = { vaultLang = it },
+                    label = { Text(if (isArabic) "اللغة أو الوسم (مثل kotlin / custom-provider)" else "Language / tag") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = vaultCode,
+                    onValueChange = { vaultCode = it },
+                    label = { Text(if (isArabic) "الكود أو التعليمات الخاصة للمزود" else "Code or custom provider instruction") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        enabled = !busy && vaultCode.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val saved = codeVault.saveCodeForProvider(
+                                title = vaultTitle,
+                                language = vaultLang,
+                                code = vaultCode,
+                                providerTag = "custom-provider",
+                                source = "personal-ai"
+                            )
+                            savedCodes = codeVault.listCodes()
+                            vaultTitle = ""
+                            vaultCode = ""
+                            refreshCounters()
+                            statusLog = if (isArabic) "تم حفظ الكود (${saved.title}) في المزود الخاص للرد." else "Saved (${saved.title}) to custom provider vault."
+                        }
+                    ) {
+                        Text(if (isArabic) "حفظ للمزود" else "Save to Vault")
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val clipText = clipboard.getText()?.text.orEmpty()
+                            if (clipText.isNotBlank()) {
+                                vaultCode = clipText
+                                statusLog = if (isArabic) "تم لصق النص من الحافظة." else "Pasted from clipboard."
+                            }
+                        }
+                    ) {
+                        Text(if (isArabic) "لصق" else "Paste")
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val targetText = vaultCode.ifBlank { statusLog }
+                            clipboard.setText(AnnotatedString(targetText))
+                            statusLog = if (isArabic) "تم النسخ إلى الحافظة." else "Copied to clipboard."
+                        }
+                    ) {
+                        Text(if (isArabic) "نسخ" else "Copy")
+                    }
+                }
+            }
+        }
+
+        // 7. التحرك على الإنترنت لزيادة القاعدة حسب المطلوب
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (isArabic) "7. البحث والتحرك على الإنترنت لزيادة القاعدة" else "7. Live Web Research to Grow Knowledge Base",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                OutlinedTextField(
+                    value = webQuery,
+                    onValueChange = { webQuery = it },
+                    label = { Text(if (isArabic) "ما الذي تريد أن يبحث عنه التطبيق ويزيد به قاعدته؟" else "Research topic to expand knowledge base") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    enabled = !busy && webQuery.isNotBlank(),
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            val out = withContext(Dispatchers.IO) {
+                                webResearch.researchAndGrowBase(webQuery.trim())
+                            }
+                            refreshCounters()
+                            statusLog = if (out.ok) out.summary.take(500) else out.summary
+                            busy = false
+                        }
+                    }
+                ) {
+                    Text(if (isArabic) "بحث وإضافة للقاعدة" else "Research & Grow")
+                }
+            }
+        }
+
+        // 8. التطبيقات المثبتة على الهاتف واستخدامها
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (isArabic) "8. التطبيقات المثبتة على الهاتف (${installedApps.size})" else "8. Installed Phone Apps (${installedApps.size})",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            installedApps = appsBridge.listInstalledApps(includeSystemApps = false)
+                            statusLog = if (isArabic) "تم تحديث قائمة التطبيقات المثبتة (${installedApps.size})." else "Refreshed installed apps (${installedApps.size})."
+                        }
+                    ) {
+                        Text(if (isArabic) "تحديث القائمة" else "Refresh Apps")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val dump = appsBridge.summarizeForPrompt(60)
+                            storagePool.storeKnowledgeResilient(
+                                category = "installed-apps",
+                                title = "Installed phone apps inventory (${installedApps.size})",
+                                body = dump,
+                                source = "InstalledAppsBridge"
+                            )
+                            refreshCounters()
+                            statusLog = if (isArabic) "تم حفظ قائمة التطبيقات في قاعدة المعرفة." else "Saved installed apps inventory to knowledge store."
+                        }
+                    ) {
+                        Text(if (isArabic) "حفظ بالقاعدة" else "Store in Base")
+                    }
+                }
+                installedApps.take(8).forEach { app ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${app.appName} (${app.packageName})",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                val launched = appsBridge.launchApp(app.packageName)
+                                statusLog = if (launched) "Launched ${app.appName}" else "Cannot launch ${app.packageName}"
+                            }
+                        ) {
+                            Text(if (isArabic) "فتح" else "Launch")
+                        }
                     }
                 }
             }

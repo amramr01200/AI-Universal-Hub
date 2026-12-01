@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.aiuniversalhub.brain.HubKnowledgeStore
 import com.aiuniversalhub.data.SecureStore
 import com.aiuniversalhub.integrations.GitHubApiClient
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +64,55 @@ fun EvolutionControlScreen(
         )
     }
     var busy by remember { mutableStateOf(false) }
+    var autoRunEnabled by remember { mutableStateOf(false) }
+    var intervalSecText by remember { mutableStateOf("60") }
+    var autoCycleCount by remember { mutableIntStateOf(0) }
+
+    suspend fun runAutoCycleOnce(triggerSource: String): String = withContext(Dispatchers.IO) {
+        storagePool.fetchSpacesFromSupabase()
+        storagePool.linkSpacesTopology()
+        val flushed = storagePool.flushPendingSync()
+
+        val accounts = multiEmail.fetchAccountsFromSupabase()
+        val emailSummary = if (accounts.any { it.enabled }) {
+            val r = multiEmail.scanAllEnabledAccounts()
+            "Mail ${r.succeededAccounts}/${r.accountsChecked} (${r.totalSubjectsCollected} subj)"
+        } else {
+            "Mail: no active accounts"
+        }
+
+        val ghToken = secureStore.getSecret("github_token").orEmpty()
+        val ghStatus = if (ghToken.isNotBlank() && ghQuery.isNotBlank()) {
+            runCatching {
+                val repos = GitHubApiClient(ghToken).searchRepositories(ghQuery.trim(), perPage = 5)
+                if (repos.isNotEmpty()) {
+                    storagePool.storeKnowledgeResilient(
+                        category = "auto-github-tools",
+                        title = "Auto discovery: ${ghQuery.trim()}",
+                        body = repos.joinToString("\n") { "${it.fullName} (${it.defaultBranch})" },
+                        source = triggerSource
+                    )
+                }
+                "GitHub: ${repos.size} tools"
+            }.getOrElse { "GitHub: ${it.message ?: "err"}" }
+        } else {
+            "GitHub: skipped"
+        }
+
+        "[$triggerSource] Flushed ${flushed.flushedPending} (rem ${flushed.remainingPending}) | $emailSummary | $ghStatus"
+    }
+
+    LaunchedEffect(autoRunEnabled, intervalSecText) {
+        if (!autoRunEnabled) return@LaunchedEffect
+        val sec = intervalSecText.trim().toIntOrNull()?.coerceIn(15, 3600) ?: 60
+        while (autoRunEnabled) {
+            val msg = runAutoCycleOnce("auto-loop")
+            autoCycleCount++
+            refreshCounters()
+            statusLog = msg
+            delay(sec * 1000L)
+        }
+    }
 
     fun refreshCounters() {
         spaces = storagePool.listSpaces()
@@ -336,6 +386,67 @@ fun EvolutionControlScreen(
                 }
                 ghResults.forEach { line ->
                     Text("• $line", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        // 5. ربط الأدوات وتشغيل المهام تلقائياً (AutoTaskRunner)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (isArabic) "5. ربط الأدوات وتشغيل المهام تلقائياً" else "5. Linked Tools & Auto Task Runner",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = if (isArabic)
+                        "يربط المساحات وحسابات البريد وأدوات GitHub ويفريغ طابور VPN تلقائياً. الدورات المنفذة: $autoCycleCount"
+                    else
+                        "Links spaces, multi-email, GitHub tools, and flushes VPN queue. Cycles run: $autoCycleCount",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(
+                    value = intervalSecText,
+                    onValueChange = { intervalSecText = it },
+                    label = { Text(if (isArabic) "الفترة بالثواني (الحد الأدنى 15)" else "Interval in seconds (min 15)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val msg = runAutoCycleOnce("manual-run")
+                                autoCycleCount++
+                                refreshCounters()
+                                statusLog = msg
+                                busy = false
+                            }
+                        }
+                    ) {
+                        Text(if (isArabic) "تشغيل الدورة الآن" else "Run Cycle Now")
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            autoRunEnabled = !autoRunEnabled
+                            statusLog = if (autoRunEnabled) {
+                                if (isArabic) "تم تفعيل التشغيل التلقائي الدوري." else "Auto loop enabled."
+                            } else {
+                                if (isArabic) "تم إيقاف التشغيل التلقائي الدوري." else "Auto loop paused."
+                            }
+                        }
+                    ) {
+                        Text(
+                            if (autoRunEnabled) {
+                                if (isArabic) "إيقاف التلقائي" else "Stop Auto"
+                            } else {
+                                if (isArabic) "تشغيل تلقائي" else "Start Auto"
+                            }
+                        )
+                    }
                 }
             }
         }

@@ -7,7 +7,9 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.util.UUID
 
 /** Local-first durable memory. Secrets must remain in SecureStore, never here. */
-class HubKnowledgeStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "hub_brain.db", null, 2) {
+data class PendingSyncEntry(val id: String, val category: String, val title: String, val body: String, val source: String?, val attempts: Int, val lastError: String?, val createdAt: Long)
+
+class HubKnowledgeStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "hub_brain.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE knowledge(id TEXT PRIMARY KEY, category TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, source TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE lessons(id TEXT PRIMARY KEY, task TEXT NOT NULL, outcome TEXT NOT NULL, lesson TEXT NOT NULL, created_at INTEGER NOT NULL)")
@@ -17,11 +19,17 @@ class HubKnowledgeStore(context: Context) : SQLiteOpenHelper(context.application
         db.execSQL("CREATE INDEX idx_runs_created ON runs(created_at DESC)")
         db.execSQL("CREATE TABLE audit(id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT, outcome TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX idx_audit_created ON audit(created_at DESC)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS pending_sync(id TEXT PRIMARY KEY, category TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, source TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_sync_created ON pending_sync(created_at ASC)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             db.execSQL("CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT, outcome TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit(created_at DESC)")
+            if (oldVersion < 3) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS pending_sync(id TEXT PRIMARY KEY, category TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, source TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, created_at INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_pending_sync_created ON pending_sync(created_at ASC)")
+            }
         }
     }
 
@@ -65,5 +73,58 @@ class HubKnowledgeStore(context: Context) : SQLiteOpenHelper(context.application
     fun deleteKnowledge(id: String): Int = writableDatabase.delete("knowledge", "id=?", arrayOf(id))
 
     fun counts(): Map<String,Int> = listOf("knowledge","lessons","projects","runs","audit").associateWith { table -> readableDatabase.rawQuery("SELECT COUNT(*) FROM $table",null).use { if(it.moveToFirst()) it.getInt(0) else 0 } }
+
+    fun enqueuePendingSync(category: String, title: String, body: String, source: String? = null, lastError: String? = null): String {
+        val id = UUID.randomUUID().toString()
+        val v = ContentValues().apply {
+            put("id", id)
+            put("category", category.take(80))
+            put("title", title.take(240))
+            put("body", body)
+            put("source", source)
+            put("attempts", 0)
+            put("last_error", lastError?.take(500))
+            put("created_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertOrThrow("pending_sync", null, v)
+        return id
+    }
+
+    fun listPendingSync(limit: Int = 50): List<PendingSyncEntry> = readableDatabase.query(
+        "pending_sync",
+        arrayOf("id", "category", "title", "body", "source", "attempts", "last_error", "created_at"),
+        null, null, null, null,
+        "created_at ASC",
+        limit.toString()
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                add(
+                    PendingSyncEntry(
+                        id = c.getString(0),
+                        category = c.getString(1),
+                        title = c.getString(2),
+                        body = c.getString(3),
+                        source = c.getString(4),
+                        attempts = c.getInt(5),
+                        lastError = c.getString(6),
+                        createdAt = c.getLong(7)
+                    )
+                )
+            }
+        }
+    }
+
+    fun markSyncAttemptFailed(id: String, error: String?) {
+        writableDatabase.execSQL(
+            "UPDATE pending_sync SET attempts = attempts + 1, last_error = ? WHERE id = ?",
+            arrayOf(error?.take(500), id)
+        )
+    }
+
+    fun removePendingSync(id: String): Int = writableDatabase.delete("pending_sync", "id=?", arrayOf(id))
+
+    fun pendingSyncCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM pending_sync", null).use { c ->
+        if (c.moveToFirst()) c.getInt(0) else 0
+    }
 }
-data class KnowledgeItem(val id:String,val category:String,val title:String,val body:String,val source:String?,val createdAt:Long)

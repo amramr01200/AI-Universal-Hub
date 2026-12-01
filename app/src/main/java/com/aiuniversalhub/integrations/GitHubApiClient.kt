@@ -2,6 +2,7 @@ package com.aiuniversalhub.integrations
 
 import android.util.Base64
 import okhttp3.MediaType.Companion.toMediaType
+import com.aiuniversalhub.net.VpnResilientNetwork
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -13,11 +14,12 @@ data class GitHubRepository(val fullName: String, val private: Boolean, val defa
 data class GitHubFile(val path: String, val sha: String, val text: String)
 
 class GitHubApiClient(private val token: String) {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .callTimeout(60, TimeUnit.SECONDS)
-        .build()
+    private val http = VpnResilientNetwork.buildClient(
+        connectSec = 30,
+        readSec = 60,
+        writeSec = 45,
+        callSec = 90
+    )
 
     private fun request(path: String): Request.Builder {
         require(token.isNotBlank()) { "Add a GitHub token in encrypted settings first." }
@@ -27,10 +29,26 @@ class GitHubApiClient(private val token: String) {
             .header("Authorization", "Bearer $token")
     }
 
-    private fun execute(request: Request): String = http.newCall(request).execute().use { response ->
+    private fun execute(request: Request): String = VpnResilientNetwork.executeSyncWithRetry(http, request, maxRetries = 3).use { response ->
         val body = response.body?.string().orEmpty()
         if (!response.isSuccessful) error("GitHub HTTP ${response.code}: ${body.take(300)}")
         body
+    }
+
+    fun searchRepositories(query: String, perPage: Int = 15): List<GitHubRepository> {
+        require(query.isNotBlank()) { "Search query cannot be empty" }
+        val encodedQ = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val safeLimit = perPage.coerceIn(1, 50)
+        val obj = JSONObject(execute(request("/search/repositories?q=$encodedQ&per_page=$safeLimit&sort=stars").get().build()))
+        val items = obj.optJSONArray("items") ?: JSONArray()
+        return (0 until items.length()).map { i ->
+            val item = items.getJSONObject(i)
+            GitHubRepository(
+                fullName = item.optString("full_name"),
+                private = item.optBoolean("private"),
+                defaultBranch = item.optString("default_branch", "main")
+            )
+        }
     }
 
     fun listRepositories(): List<GitHubRepository> {

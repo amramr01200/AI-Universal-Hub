@@ -128,7 +128,7 @@ fun EvolutionControlScreen(
         while (autoRunEnabled) {
             val msg = runAutoCycleOnce("auto-loop")
             autoCycleCount++
-            refreshCounters()
+            // refreshCounters()
             statusLog = msg
             delay(sec * 1000L)
         }
@@ -237,7 +237,7 @@ fun EvolutionControlScreen(
                             spaceName = ""
                             spaceUrl = ""
                             spaceSecret = ""
-                            refreshCounters()
+                            // refreshCounters()
                             statusLog = if (isArabic) "تمت إضافة المساحة وربطها في الشبكة الموحدة." else "Space added and linked into unified mesh."
                         }
                     ) {
@@ -253,7 +253,7 @@ fun EvolutionControlScreen(
                                     storagePool.linkSpacesTopology()
                                     storagePool.flushPendingSync()
                                 }
-                                refreshCounters()
+                                // refreshCounters()
                                 statusLog = if (isArabic)
                                     "تمت المزامنة: أُرسل ${summary.flushedPending}، المتبقي في الطابور ${summary.remainingPending}."
                                 else
@@ -326,7 +326,7 @@ fun EvolutionControlScreen(
                             emailLabel = ""
                             emailAddr = ""
                             emailSecret = ""
-                            refreshCounters()
+                            // refreshCounters()
                             statusLog = if (isArabic) "تم حفظ حساب البريد وربطه بالمساحة." else "Email account saved and linked."
                         }
                     ) {
@@ -339,7 +339,7 @@ fun EvolutionControlScreen(
                             busy = true
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) { multiEmail.scanAllEnabledAccounts() }
-                                refreshCounters()
+                                // refreshCounters()
                                 statusLog = if (isArabic)
                                     "فحص البريد: نجح ${res.succeededAccounts}/${res.accountsChecked}، العناوين المجمّعة: ${res.totalSubjectsCollected}."
                                 else
@@ -392,7 +392,7 @@ fun EvolutionControlScreen(
                             }
                             outcome.onSuccess { list ->
                                 ghResults = list
-                                refreshCounters()
+                                // refreshCounters()
                                 statusLog = if (isArabic) "تم جلب ${list.size} مستودع/أداة وحفظها." else "Fetched ${list.size} repositories/tools."
                             }.onFailure { err ->
                                 statusLog = err.message ?: "GitHub search failed"
@@ -439,7 +439,7 @@ fun EvolutionControlScreen(
                             scope.launch {
                                 val msg = runAutoCycleOnce("manual-run")
                                 autoCycleCount++
-                                refreshCounters()
+                                // refreshCounters()
                                 statusLog = msg
                                 busy = false
                             }
@@ -512,7 +512,7 @@ fun EvolutionControlScreen(
                             savedCodes = codeVault.listCodes()
                             vaultTitle = ""
                             vaultCode = ""
-                            refreshCounters()
+                            // refreshCounters()
                             statusLog = if (isArabic) "تم حفظ الكود (${saved.title}) في المزود الخاص للرد." else "Saved (${saved.title}) to custom provider vault."
                         }
                     ) {
@@ -566,7 +566,7 @@ fun EvolutionControlScreen(
                             val out = withContext(Dispatchers.IO) {
                                 webResearch.researchAndGrowBase(webQuery.trim())
                             }
-                            refreshCounters()
+                            // refreshCounters()
                             statusLog = if (out.ok) out.summary.take(500) else out.summary
                             busy = false
                         }
@@ -602,7 +602,7 @@ fun EvolutionControlScreen(
                                 body = dump,
                                 source = "InstalledAppsBridge"
                             )
-                            refreshCounters()
+                            // refreshCounters()
                             statusLog = if (isArabic) "تم حفظ قائمة التطبيقات في قاعدة المعرفة." else "Saved installed apps inventory to knowledge store."
                         }
                     ) {
@@ -656,7 +656,7 @@ fun EvolutionControlScreen(
                                 termuxBridge.bootstrapOnAppStart(forceRefresh = true)
                             }
                             termuxEntries = termuxBridge.listSavedEntries()
-                            refreshCounters()
+                            // refreshCounters()
                             statusLog = "${rep.readyCount}/${rep.checkedCount} ready | ${rep.missingCount} route-saved"
                             busy = false
                         }
@@ -676,7 +676,7 @@ fun EvolutionControlScreen(
                                     "$launchNote | Best: $bestStr"
                                 }
                                 termuxEntries = termuxBridge.listSavedEntries()
-                                refreshCounters()
+                                // refreshCounters()
                                 statusLog = summary
                                 busy = false
                             }
@@ -729,7 +729,7 @@ fun EvolutionControlScreen(
                                 val engine = KotlinCodeEvolutionEngine(rootDir, knowledgeStore, storagePool)
                                 engine.replaceExactSnippet(ktRelPath, ktTarget, ktReplacement, actor = "ui-evolution")
                             }
-                            refreshCounters()
+                            // refreshCounters()
                             statusLog = res.message
                             busy = false
                         }

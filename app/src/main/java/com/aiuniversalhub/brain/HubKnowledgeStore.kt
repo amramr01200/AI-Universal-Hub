@@ -1,5 +1,11 @@
 package com.aiuniversalhub.brain
 
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.util.UUID
+
 data class KnowledgeItem(
     val id: String = "",
     val category: String = "general",
@@ -10,11 +16,6 @@ data class KnowledgeItem(
 )
 
 
-import android.content.ContentValues
-import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
-import java.util.UUID
 
 /** Local-first durable memory. Secrets must remain in SecureStore, never here. */
 data class PendingSyncEntry(val id: String, val category: String, val title: String, val body: String, val source: String?, val attempts: Int, val lastError: String?, val createdAt: Long)

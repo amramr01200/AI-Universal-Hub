@@ -95,7 +95,7 @@ class EmailHubClient(
         if (secret.isNullOrBlank()) return EmailCheckResult(false, "Missing email App Password / token in SecureStore")
 
         return try {
-            val subjects = runCatching {
+            val subjectsResult = runCatching {
                 openTlsSocket(cfg.imapHost, cfg.imapPort).use { sock ->
                     val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
                     val writer = PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true)
@@ -143,6 +143,7 @@ class EmailHubClient(
                 }
             }
 
+            val subjects = subjectsResult.getOrElse { emptyList() }
             if (subjects.isNotEmpty()) {
                 val summaryBody = subjects.joinToString("\n") { "• $it" }
                 storagePool?.storeKnowledgeResilient(
@@ -156,7 +157,7 @@ class EmailHubClient(
             EmailCheckResult(
                 ok = true,
                 message = "Fetched ${subjects.size} recent subject(s)",
-                recentSubjects = subjects
+                recentSubjects = subjectsResult.getOrElse { emptyList() }
             )
         } catch (ex: Exception) {
             knowledgeStore.audit(

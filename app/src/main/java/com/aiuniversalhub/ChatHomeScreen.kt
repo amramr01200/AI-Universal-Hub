@@ -835,7 +835,7 @@ if (prompt.startsWith("/run ")) {
     if (showTaskManager) {
         BackgroundTaskDialog(
             isArabic = isArabic,
-            model = currentModelName,
+            model = "",
             providerId = providerStorageId(providerName, registeredProviders),
             providerName = providerName,
             onDismiss = { showTaskManager = false }

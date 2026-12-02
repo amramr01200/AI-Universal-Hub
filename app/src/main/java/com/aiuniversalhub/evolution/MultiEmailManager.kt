@@ -71,7 +71,7 @@ class MultiEmailManager(
         return try {
             val req = Request.Builder() .url("$supabaseRestBase/email_accounts?select=*") .get() .header("apikey", supabaseAnonKey) .header("Authorization", "Bearer $token") .build()
             VpnResilientNetwork.executeSyncWithRetry(http, req, maxRetries = 2).use { resp ->
-                if (!resp.isSuccessful); return listAccounts()
+                if (!resp.isSuccessful) return@use listAccounts()
                 val arr = JSONArray(resp.body?.string().orEmpty())
                 val parsed = buildList {    
                     for (i in 0 until arr.length()) {        

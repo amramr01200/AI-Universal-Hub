@@ -49,7 +49,7 @@ class EmailHubClient(
             .apply()
 
         if (!appPasswordOrToken.isNullOrBlank()) {
-            prefs.edit().putString("sec_" + ("email_app_secret", appPasswordOrToken.trim().apply())
+            prefs.edit().putString("sec_email_app_secret", appPasswordOrToken.trim()).apply()
         }
         knowledgeStore.audit(
             actor = "email-hub",
@@ -73,7 +73,7 @@ class EmailHubClient(
         )
     }
 
-    fun getSecret(): String? = prefs.getString("sec_" + ("email_app_secret", null)
+    fun getSecret(): String? = prefs.getString("sec_email_app_secret", null)
 
     private fun openTlsSocket(host: String, port: Int, timeoutMs: Int = 25000): SSLSocket {
         val plain = Socket()

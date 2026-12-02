@@ -383,9 +383,9 @@ fun EvolutionControlScreen(
                                         storagePool.storeKnowledgeResilient(
                                             category = "github-tools",
                                             title = "GitHub tools for: ${ghQuery.trim()}",
-                                            body = formatted.joinToString("
-"),
-                                            source = "EvolutionControlScreen"
+                                        title = "GitHub tools for: ${ghQuery.trim()}",
+                                        body = formatted.joinToString("\n"),
+                                        source = "EvolutionControlScreen"
                                         )
                                     }
                                     formatted

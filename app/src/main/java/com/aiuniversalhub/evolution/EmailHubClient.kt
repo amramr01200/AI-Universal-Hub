@@ -95,7 +95,7 @@ class EmailHubClient(
         if (secret.isNullOrBlank()) return EmailCheckResult(false, "Missing email App Password / token in SecureStore")
 
         return try {
-            val subjects = VpnResilientNetwork.runSuspendWithRetry(maxRetries = 2, baseDelayMs = 600L) {
+            val subjects = runCatching {
                 openTlsSocket(cfg.imapHost, cfg.imapPort).use { sock ->
                     val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
                     val writer = PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true)
@@ -176,7 +176,7 @@ class EmailHubClient(
         if (secret.isNullOrBlank()) return EmailCheckResult(false, "Missing email App Password / token in SecureStore")
 
         return try {
-            VpnResilientNetwork.runSuspendWithRetry(maxRetries = 2, baseDelayMs = 600L) {
+            runCatching {
                 openTlsSocket(cfg.smtpHost, cfg.smtpPort).use { sock ->
                     val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
                     val writer = PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true)

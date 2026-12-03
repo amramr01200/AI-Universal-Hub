@@ -1,5 +1,6 @@
 package com.aihub.app
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -16,12 +17,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import android.net.Uri
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
 fun App(vm: HubVM) {
+    val tools: ToolsVM = viewModel()
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("المحادثة", "المكتبة", "الإعدادات")
+    val tabs = listOf("المحادثة", "المكتبة", "الأدوات", "الإعدادات")
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme {
             Scaffold(
@@ -40,6 +42,7 @@ fun App(vm: HubVM) {
                     when (tab) {
                         0 -> ChatScreen(vm)
                         1 -> LibraryScreen(vm)
+                        2 -> ToolsScreen(tools)
                         else -> SettingsScreen(vm)
                     }
                 }
@@ -132,142 +135,4 @@ fun AddModelDialog(onDismiss: () -> Unit, onAdd: (String, String, String, String
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("الاسم") }, singleLine = true)
-                OutlinedTextField(url, { url = it }, label = { Text("عنوان API (متوافق مع OpenAI)") })
-                OutlinedTextField(key, { key = it }, label = { Text("المفتاح") }, singleLine = true)
-                OutlinedTextField(model, { model = it }, label = { Text("معرّف النموذج") }, singleLine = true)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = name.isNotBlank() && url.isNotBlank() && model.isNotBlank(),
-                onClick = { onAdd(name, url, key, model) }) { Text("إضافة") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
-    )
-}
-
-// ---------------- المكتبة ----------------
-@Composable
-fun LibraryScreen(vm: HubVM) {
-    val clip = LocalClipboardManager.current
-    var showNote by remember { mutableStateOf(false) }
-    var pendingExport by remember { mutableStateOf<ByteArray?>(null) }
-    var askExportPass by remember { mutableStateOf(false) }
-    var importUri by remember { mutableStateOf<Uri?>(null) }
-
-    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        vm.importFiles(it)
-    }
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val data = pendingExport
-        if (uri != null && data != null) vm.writeTo(uri, data)
-        pendingExport = null
-    }
-    val keysPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importUri = it }
-
-    LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { importFiles.launch(arrayOf("*/*")) }) { Text("استيراد ملفات") }
-                OutlinedButton(onClick = { showNote = true }) { Text("＋ ملاحظة") }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { askExportPass = true }) { Text("تصدير المفاتيح") }
-                OutlinedButton(onClick = { keysPicker.launch(arrayOf("*/*")) }) { Text("استيراد مفاتيح") }
-            }
-            if (vm.info.isNotEmpty()) Text(vm.info, color = MaterialTheme.colorScheme.primary)
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            if (vm.library.isEmpty()) Text("المكتبة فارغة")
-        }
-        items(vm.library, key = { it.id }) { item ->
-            var open by remember { mutableStateOf(false) }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp)) {
-                    Text(item.name, style = MaterialTheme.typography.titleSmall)
-                    Text("${item.size / 1024} KB • ${item.mime}", style = MaterialTheme.typography.labelSmall)
-                    Row {
-                        if (item.isText) {
-                            TextButton(onClick = { open = !open }) { Text(if (open) "إخفاء" else "عرض") }
-                            TextButton(onClick = { clip.setText(AnnotatedString(vm.readText(item))) }) { Text("نسخ") }
-                            TextButton(onClick = { vm.attached = item }) { Text("📎 للمحادثة") }
-                        }
-                        TextButton(onClick = { vm.deleteItem(item) }) { Text("حذف") }
-                    }
-                    if (open && item.isText) {
-                        val txt = remember(item.id) { vm.readText(item) }
-                        SelectionContainer { Text(txt) }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showNote) {
-        var t by remember { mutableStateOf("") }
-        var body by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { showNote = false },
-            title = { Text("ملاحظة جديدة") },
-            text = {
-                Column {
-                    OutlinedTextField(t, { t = it }, label = { Text("العنوان") }, singleLine = true)
-                    OutlinedTextField(body, { body = it }, label = { Text("النص") }, minLines = 4)
-                }
-            },
-            confirmButton = { TextButton(onClick = { vm.addNote(t, body); showNote = false }) { Text("حفظ") } },
-            dismissButton = { TextButton(onClick = { showNote = false }) { Text("إلغاء") } })
-    }
-
-    if (askExportPass) PasswordDialog("كلمة مرور التشفير", { askExportPass = false }) { p ->
-        pendingExport = vm.encryptedKeys(p.toCharArray())
-        askExportPass = false
-        exportLauncher.launch("aihub-keys.enc")
-    }
-
-    importUri?.let { uri ->
-        PasswordDialog("كلمة مرور فك التشفير", { importUri = null }) { p ->
-            vm.importKeys(uri, p.toCharArray()); importUri = null
-        }
-    }
-}
-
-@Composable
-fun PasswordDialog(title: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
-    var p by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
-        text = { OutlinedTextField(p, { p = it }, singleLine = true, label = { Text("كلمة المرور") }) },
-        confirmButton = { TextButton(enabled = p.length >= 6, onClick = { onOk(p) }) { Text("موافق") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
-}
-
-// ---------------- الإعدادات ----------------
-@Composable
-fun SettingsScreen(vm: HubVM) {
-    val clip = LocalClipboardManager.current
-    LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("النماذج", style = MaterialTheme.typography.titleMedium) }
-        items(vm.models, key = { it.id }) { m ->
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(m.name)
-                        Text("${m.model} • ${m.baseUrl}", style = MaterialTheme.typography.labelSmall)
-                    }
-                    TextButton(onClick = { vm.deleteModel(m.id) }) { Text("حذف") }
-                }
-            }
-        }
-        item {
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text("البرامج المثبتة", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.loadApps() }) { Text("عرض البرامج") }
-                if (vm.apps.isNotEmpty())
-                    OutlinedButton(onClick = { clip.setText(AnnotatedString(vm.apps.joinToString("\n"))) }) {
-                        Text("نسخ الكل (${vm.apps.size})")
-                    }
-            }
-        }
-        items(vm.apps) { Text(it, style = MaterialTheme.typography.bodySmall) }
-    }
-}
+                OutlinedTextField(url, { url = it }, label = { Text("عنوان API 

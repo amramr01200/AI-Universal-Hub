@@ -2,174 +2,145 @@ package com.aihub.app
 
 import android.app.Application
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
-class HubVM(app: Application) : AndroidViewModel(app) {
-    private val store = Store(app)
-    private val ctx = app
+class HubVM(app: Application) : HubLibrary(app) {
 
-    var models by mutableStateOf(store.models())
-        private set
-    var selectedId by mutableStateOf<String?>(models.firstOrNull()?.id)
-    var auto by mutableStateOf(false)
-    var busy by mutableStateOf(false)
-    var library by mutableStateOf(store.library())
-        private set
-    var attached by mutableStateOf<LibItem?>(null)
-    var info by mutableStateOf("")
-    val messages = mutableStateListOf<Msg>()
-    val apps = mutableStateListOf<String>()
-
-    // ---------- النماذج ----------
-    fun addModel(name: String, url: String, key: String, model: String) {
-        val m = ModelCfg(UUID.randomUUID().toString(), name.trim(), url.trim(), key.trim(), model.trim())
-        models = models + m
-        store.saveModels(models)
-        selectedId = m.id
-        auto = false
+    private fun addLog(s: String) {
+        log.add(0, s)
+        while (log.size > 30) log.removeAt(log.size - 1)
     }
 
-    fun deleteModel(id: String) {
-        models = models.filterNot { it.id == id }
-        store.saveModels(models)
-        if (selectedId == id) selectedId = models.firstOrNull()?.id
+    private fun fmt(r: TermuxResult): String {
+        val sb = StringBuilder()
+        sb.append(if (r.ok) "✔ " else "✖ ")
+        if (r.out.isNotBlank()) sb.append(r.out.trim().take(3000))
+        if (r.err.isNotBlank()) sb.append("\n").append(r.err.trim().take(1500))
+        if (r.error.isNotBlank()) sb.append("\n").append(r.error)
+        sb.append("\n(كود الخروج ").append(r.code).append(")")
+        return sb.toString().trim()
     }
 
-    fun currentLabel(): String =
-        if (auto) "🧠 تلقائي" else models.find { it.id == selectedId }?.name ?: "لا يوجد نموذج"
+    fun runTool(t: ToolItem) {
+        runCommand(t.command, t.name, t.port, t.background)
+    }
 
-    // ---------- المحادثة ----------
-    fun send(text: String) {
-        if (text.isBlank() || busy) return
-        val att = attached
-        val prompt = if (att != null && att.isText)
-            "الملف ${att.name}:\n${File(att.path).readText().take(8000)}\n\n$text" else text
-        messages.add(Msg("user", text))
-        val history = messages.dropLast(1).takeLast(10).map { Msg(it.role, it.content) } + Msg("user", prompt)
-        busy = true
-        viewModelScope.launch {
-            val task = Router.classify(text)
-            val cands = if (auto) Router.rank(models, store.stats(), task).take(3)
-            else listOfNotNull(models.find { it.id == selectedId })
-            if (cands.isEmpty()) {
-                messages.add(Msg("assistant", "⚠️ أضف نموذجًا أولًا من قائمة النماذج"))
-                busy = false
-                return@launch
-            }
-            var done = false
-            var lastErr = ""
-            for (m in cands) {
-                val t0 = System.currentTimeMillis()
-                val r = withContext(Dispatchers.IO) { runCatching { Api.chat(m, history) } }
-                store.record(task, m.id, r.isSuccess, System.currentTimeMillis() - t0)
-                if (r.isSuccess) {
-                    messages.add(Msg("assistant", r.getOrThrow(), m.name))
-                    done = true
-                    break
-                } else lastErr = "${m.name}: ${r.exceptionOrNull()?.message}"
-            }
-            if (!done) messages.add(Msg("assistant", "⚠️ فشلت كل المحاولات\n$lastErr"))
-            busy = false
+    fun runCommand(cmd: String, name: String, port: Int, bg: Boolean) {
+        val c = cmd.trim()
+        if (c.isEmpty()) return
+        val why = Safety.check(c)
+        if (why != null) {
+            danger = DangerAsk(c, why, name, port, bg)
+            return
         }
+        exec(c, name, port, bg)
     }
 
-    fun clearChat() = messages.clear()
+    fun answerDanger(yes: Boolean) {
+        val d = danger ?: return
+        danger = null
+        if (yes) exec(d.command, d.name, d.port, d.bg)
+    }
 
-    // ---------- المكتبة ----------
-    private val textExt = setOf("txt", "md", "json", "xml", "kt", "java", "py", "js", "ts", "html", "css",
-        "csv", "yml", "yaml", "sh", "sql", "gradle", "kts", "c", "cpp", "h", "rs", "go", "log", "ini", "toml")
-
-    private fun displayName(uri: Uri): String =
-        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            ?: "file_${System.currentTimeMillis()}"
-
-    fun importFiles(uris: List<Uri>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val added = mutableListOf<LibItem>()
-            uris.forEach { uri ->
-                runCatching {
-                    val name = displayName(uri)
-                    val id = UUID.randomUUID().toString()
-                    val dir = File(ctx.filesDir, "library").apply { mkdirs() }
-                    val dest = File(dir, "${id}_$name")
-                    ctx.contentResolver.openInputStream(uri)?.use { i -> dest.outputStream().use { i.copyTo(it) } }
-                    val mime = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
-                    val isText = mime.startsWith("text") || mime.contains("json") ||
-                            name.substringAfterLast('.', "").lowercase() in textExt
-                    added.add(LibItem(id, name, dest.path, mime, dest.length(), isText))
+    private fun exec(cmd: String, name: String, port: Int, bg: Boolean) {
+        val title = if (name.isBlank()) cmd else name
+        if (bg) {
+            addLog("▶ " + title + " (في الخلفية)")
+            Termux.run(ctx(), Termux.background(cmd, "aihub-bg.log")) { r ->
+                if (!r.ok) {
+                    addLog("✖ " + r.error.ifBlank { r.err.ifBlank { "فشل التشغيل" } })
+                } else {
+                    addLog("بدأ التشغيل. السجل في ~/aihub-bg.log")
+                    watchPort(port)
                 }
             }
-            withContext(Dispatchers.Main) {
-                library = library + added
-                store.saveLibrary(library)
-                info = "تم استيراد ${added.size} من ${uris.size} ملف"
+        } else {
+            addLog("▶ " + title)
+            Termux.run(ctx(), cmd) { r ->
+                addLog(fmt(r))
             }
         }
     }
 
-    fun addNote(title: String, text: String) {
-        val id = UUID.randomUUID().toString()
-        val name = title.ifBlank { "ملاحظة" } + ".txt"
-        val dir = File(ctx.filesDir, "library").apply { mkdirs() }
-        val f = File(dir, "${id}_$name")
-        f.writeText(text)
-        library = library + LibItem(id, name, f.path, "text/plain", f.length(), true)
-        store.saveLibrary(library)
+    fun fetchTermuxPackages() {
+        status = "جارٍ جلب الحزم من Termux..."
+        val cmd = "pkg list-installed 2>/dev/null | cut -d/ -f1 | grep -v Listing"
+        Termux.run(ctx(), cmd) { r ->
+            if (!r.ok) {
+                status = r.error.ifBlank { r.err.ifBlank { "فشل جلب الحزم" } }
+            } else {
+                val names = r.out.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                termuxPkgs.clear()
+                termuxPkgs.addAll(names)
+                status = "تم جلب " + names.size + " حزمة"
+            }
+        }
     }
 
-    fun deleteItem(it: LibItem) {
-        File(it.path).delete()
-        library = library.filterNot { x -> x.id == it.id }
-        store.saveLibrary(library)
-        if (attached?.id == it.id) attached = null
+    fun addPkgTool(pkg: String) {
+        val res = Merge.tools(
+            tools.toList(),
+            listOf(ToolItem(name = pkg, command = pkg + " --help", note = "أداة من Termux"))
+        )
+        setTools(res.first)
+        status = res.second.text("الأدوات")
     }
 
-    fun readText(it: LibItem): String =
-        runCatching { File(it.path).readText().take(20000) }.getOrDefault("تعذرت القراءة")
-
-    // ---------- تصدير/استيراد المفاتيح ----------
-    fun encryptedKeys(pass: CharArray): ByteArray = Crypto.encrypt(modelsJson(models), pass)
-
-    fun writeTo(uri: Uri, data: ByteArray) {
-        ctx.contentResolver.openOutputStream(uri)?.use { it.write(data) }
-        info = "تم التصدير"
+    fun addAllPkgTools() {
+        val inc = termuxPkgs.map { ToolItem(name = it, command = it + " --help", note = "أداة من Termux") }
+        val res = Merge.tools(tools.toList(), inc)
+        setTools(res.first)
+        status = res.second.text("الأدوات")
     }
 
-    fun importKeys(uri: Uri, pass: CharArray) {
-        info = runCatching {
-            val data = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-            val list = parseModels(Crypto.decrypt(data, pass))
-            val known = models.map { it.id }.toSet()
-            val fresh = list.filter { it.id !in known }
-            models = models + fresh
-            store.saveModels(models)
-            if (selectedId == null) selectedId = models.firstOrNull()?.id
-            "تم استيراد ${fresh.size} نموذج"
-        }.getOrElse { "فشل الاستيراد: كلمة المرور خاطئة أو الملف تالف" }
-    }
-
-    // ---------- البرامج ----------
+    @Suppress("DEPRECATION")
     fun loadApps() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val pm = ctx.packageManager
-            val list = pm.getInstalledPackages(0)
-                .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
-                .map { "${it.applicationInfo.loadLabel(pm)} | ${it.packageName} | ${it.versionName ?: "?"}" }
-                .sorted()
-            withContext(Dispatchers.Main) { apps.clear(); apps.addAll(list) }
+        viewModelScope.launch {
+            working = true
+            val list = withContext(Dispatchers.IO) {
+                try {
+                    val pm = ctx().packageManager
+                    pm.getInstalledApplications(0)
+                        .map { AppInfo(pm.getApplicationLabel(it).toString(), it.packageName) }
+                        .sortedBy { it.label.lowercase() }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+            apps.clear()
+            apps.addAll(list)
+            working = false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun analyzeApp(a: AppInfo) {
+        viewModelScope.launch {
+            val rep = withContext(Dispatchers.IO) {
+                try {
+                    val pm = ctx().packageManager
+                    val pi = pm.getPackageInfo(a.pkg, PackageManager.GET_PERMISSIONS)
+                    val sb = StringBuilder()
+                    sb.append("الاسم: ").append(a.label).append("\n")
+                    sb.append("الحزمة: ").append(a.pkg).append("\n")
+                    sb.append("الإصدار: ").append(pi.versionName ?: "؟").append("\n")
+                    sb.append("targetSdk: ").append(pi.applicationInfo?.targetSdkVersion ?: 0).append("\n")
+                    sb.append("الصلاحيات:\n")
+                    val perms = pi.requestedPermissions
+                    if (perms == null || perms.isEmpty()) {
+                        sb.append("لا يوجد\n")
+                    } else {
+                        for (p in perms) sb.append("- ").append(p).append("\n")
+                    }
+                    sb.toString()
+                } catch (e: Exception) {
+                    "تعذر قراءة معلومات التطبيق: " + (e.message ?: "")
+                }
+            }
+            send("حلل هذا التطبيق من ناحية الصلاحيات والمخاطر المحتملة:\n" + rep)
         }
     }
 }

@@ -57,7 +57,6 @@ fun SettingsScreen(vm: HubVM) {
     ) {
         Text("⚙ الإعدادات", color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
-        // ===== المظهر والموجّه =====
         LCard {
             Text("عام", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Row(
@@ -74,7 +73,6 @@ fun SettingsScreen(vm: HubVM) {
             )
         }
 
-        // ===== الشبكة =====
         LCard {
             Text("الشبكة و VPN", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
@@ -94,7 +92,6 @@ fun SettingsScreen(vm: HubVM) {
             }
         }
 
-        // ===== Termux =====
         LCard {
             Text("Termux", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text("التثبيت: " + (if (installed) "مثبّت" else "غير مثبّت"), color = TextColor, fontSize = 13.sp)
@@ -120,10 +117,10 @@ fun SettingsScreen(vm: HubVM) {
             LBtn("🔄 إعادة فحص", accent) { tick++ }
         }
 
-        // ===== الحسابات السحابية =====
         LCard { CloudSection(vm, accent) }
 
-        // ===== التطبيقات المثبتة =====
+        LCard { FingerprintSection(vm, accent) }
+
         LCard {
             Text("التطبيقات المثبتة", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(

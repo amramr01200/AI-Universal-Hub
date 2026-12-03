@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,12 +30,32 @@ import androidx.compose.ui.unit.sp
 private fun HeaderBtn(label: String, active: Boolean, accent: Color, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(38.dp)
+            .size(34.dp)
             .background(if (active) Panel2Color else Color.Transparent, RoundedCornerShape(10.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = 18.sp, color = if (active) accent else SilverColor)
+        Text(label, fontSize = 17.sp, color = if (active) accent else SilverColor)
+    }
+}
+
+@Composable
+private fun ModeChip(label: String, on: Boolean, accent: Color, mod: Modifier, onClick: () -> Unit) {
+    Box(
+        mod
+            .background(if (on) accent else Panel2Color, RoundedCornerShape(16.dp))
+            .border(1.dp, if (on) accent else LineColor, RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label + (if (on) "  ●" else "  ○"),
+            color = if (on) Color.Black else SilverColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 
@@ -45,10 +66,16 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
     var text by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var showLib by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
     var menuMain by remember { mutableStateOf(false) }
     var menuModel by remember { mutableStateOf(false) }
     var menuAttach by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        Speaker.init(ctx)
+        ChatModes.init(ctx)
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -61,14 +88,21 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
     ) { r ->
         val s = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!s.isNullOrBlank()) {
-            text = if (text.isBlank()) s else "$text $s"
+            val full = if (text.isBlank()) s else "$text $s"
+            if (ChatModes.talk && !vm.busy) {
+                text = ""
+                vm.send(full)
+            } else {
+                text = full
+            }
         }
     }
 
     fun startMic() {
+        Speaker.stop()
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Speaker.lang)
         try {
             mic.launch(i)
         } catch (e: Exception) {
@@ -82,7 +116,20 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
         }
     }
 
+    LaunchedEffect(vm.chat.size, vm.busy) {
+        if (vm.busy) return@LaunchedEffect
+        val last = vm.chat.lastOrNull()
+        val key = vm.chat.size.toString() + ":" + (last?.content?.hashCode() ?: 0)
+        val first = Speaker.lastKey.isEmpty()
+        val changed = key != Speaker.lastKey
+        Speaker.lastKey = key
+        if (!first && changed && Speaker.enabled && last != null && last.role != "user") {
+            Speaker.speak(last.content)
+        }
+    }
+
     val canSend = !vm.busy && (text.isNotBlank() || vm.attachments.isNotEmpty())
+    val showSend = ChatModes.write || vm.attachments.isNotEmpty()
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
 
@@ -90,7 +137,7 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Box {
                 HeaderBtn("⚙", false, accent) { menuMain = true }
@@ -112,6 +159,10 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                         onClick = { menuMain = false; go(AppScreen.SETTINGS) }
                     )
                     DropdownMenuItem(
+                        text = { Text("🎙 إعدادات الصوت", color = TextColor) },
+                        onClick = { menuMain = false; showVoice = true }
+                    )
+                    DropdownMenuItem(
                         text = { Text("📋 نسخ المحادثة كاملة", color = TextColor) },
                         onClick = {
                             menuMain = false
@@ -130,7 +181,7 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                     Modifier
                         .border(1.dp, accent, RoundedCornerShape(18.dp))
                         .clickable { menuModel = true }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
                         vm.selectedLabel() + " ▾",
@@ -191,6 +242,16 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
             HeaderBtn("🕘", false, accent) { vm.newChat() }
         }
 
+        // ===== شريط الأوضاع =====
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ModeChip("✍ كتابة", ChatModes.write, accent, Modifier.weight(1f)) { ChatModes.toggleWrite() }
+            ModeChip("🎤 تحدث", ChatModes.talk, accent, Modifier.weight(1f)) { ChatModes.toggleTalk() }
+            ModeChip("🔊 سماع", Speaker.enabled, accent, Modifier.weight(1f)) { Speaker.toggle() }
+        }
+
         // ===== الرسائل =====
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) {
@@ -203,7 +264,20 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(vm.chat.size) { idx ->
-                        MessageBubble(vm.chat[idx], accent)
+                        val m = vm.chat[idx]
+                        Column(Modifier.fillMaxWidth()) {
+                            MessageBubble(m, accent)
+                            if (m.role != "user") {
+                                Text(
+                                    "🔊 استماع",
+                                    color = SilverColor,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier
+                                        .clickable { Speaker.speak(m.content) }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                     item {
                         if (vm.busy) {
@@ -222,7 +296,7 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
         // ===== شريط الإدخال =====
         Row(
             Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box {
                 IconButton(onClick = { menuAttach = true }) {
@@ -247,45 +321,73 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                 }
             }
 
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("اكتب رسالتك…", color = SilverColor) },
-                maxLines = 5,
-                shape = RoundedCornerShape(22.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TextColor,
-                    unfocusedTextColor = TextColor,
-                    cursorColor = accent,
-                    focusedBorderColor = accent,
-                    unfocusedBorderColor = LineColor
+            if (ChatModes.write) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("اكتب رسالتك…", color = SilverColor) },
+                    maxLines = 5,
+                    shape = RoundedCornerShape(22.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = TextColor,
+                        unfocusedTextColor = TextColor,
+                        cursorColor = accent,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = LineColor
+                    )
                 )
-            )
-
-            IconButton(onClick = { startMic() }) {
-                Icon(Icons.Default.Mic, contentDescription = "صوت", tint = accent)
+            } else {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .background(Panel2Color, RoundedCornerShape(26.dp))
+                        .border(1.dp, accent, RoundedCornerShape(26.dp))
+                        .clickable { startMic() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "🎤 اضغط وتحدّث",
+                        color = accent,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
-            IconButton(
-                enabled = canSend,
-                onClick = {
-                    val t = text
-                    text = ""
-                    vm.send(t)
+            if (ChatModes.talk && ChatModes.write) {
+                IconButton(onClick = { startMic() }) {
+                    Icon(Icons.Default.Mic, contentDescription = "تحدث", tint = accent)
                 }
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "إرسال",
-                    tint = if (canSend) accent else LineColor
-                )
+            }
+
+            if (showSend) {
+                IconButton(
+                    enabled = canSend,
+                    onClick = {
+                        val t = text
+                        text = ""
+                        Speaker.stop()
+                        vm.send(t)
+                    }
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "إرسال",
+                        tint = if (canSend) accent else LineColor
+                    )
+                }
             }
         }
     }
 
     if (showAdd) {
         AddProviderDialog(vm) { showAdd = false }
+    }
+
+    if (showVoice) {
+        VoiceDialog(accent) { showVoice = false }
     }
 
     if (showLib) {

@@ -73,7 +73,6 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
     var menuAttach by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    // مرايا حالة الأوضاع — تضمن إعادة الرسم حتى لو الحقول مش observable
     var writeOn by remember { mutableStateOf(ChatModes.write) }
     var talkOn by remember { mutableStateOf(ChatModes.talk) }
     var speakerOn by remember { mutableStateOf(Speaker.enabled) }
@@ -119,14 +118,12 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
         }
     }
 
-    // تمرير آمن لآخر رسالة
     LaunchedEffect(vm.chat.size, vm.busy) {
         if (vm.chat.isEmpty()) return@LaunchedEffect
         val target = if (vm.busy) vm.chat.size else vm.chat.size - 1
         if (target >= 0) listState.animateScrollToItem(target)
     }
 
-    // النطق التلقائي للردود
     LaunchedEffect(vm.chat.size, vm.busy) {
         if (vm.busy) return@LaunchedEffect
         val last = vm.chat.lastOrNull()
@@ -260,13 +257,18 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ModeChip("✍ كتابة", writeOn, accent, Modifier.weight(1f)) {
-                ChatModes.toggleWrite(); writeOn = ChatModes.write; talkOn = ChatModes.talk
+                ChatModes.toggleWrite()
+                writeOn = ChatModes.write
+                talkOn = ChatModes.talk
             }
             ModeChip("🎤 تحدث", talkOn, accent, Modifier.weight(1f)) {
-                ChatModes.toggleTalk(); writeOn = ChatModes.write; talkOn = ChatModes.talk
+                ChatModes.toggleTalk()
+                writeOn = ChatModes.write
+                talkOn = ChatModes.talk
             }
             ModeChip("🔊 سماع", speakerOn, accent, Modifier.weight(1f)) {
-                Speaker.toggle(); speakerOn = Speaker.enabled
+                Speaker.toggle()
+                speakerOn = Speaker.enabled
             }
         }
 
@@ -416,136 +418,9 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
             textContentColor = TextColor,
             title = { Text("اختر من المكتبة") },
             confirmButton = {
-                TextButton(onClick = { showLib = false }) { Text("إغلاق", color = accent) }
-            },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (vm.lib.isEmpty()) {
-                        Text("المكتبة فارغة", color = SilverColor)
-                    }
-                    vm.lib.forEach { item ->
-                        Text(
-                            "📄 ${item.title}",
-                            color = TextColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    vm.attachFromLib(item)
-                                    showLib = false
-                                }
-                                .padding(10.dp)
-                        )
-                    }
+                TextButton(onClick = { showLib = false }) {
+                    Text("إغلاق", color = accent)
                 }
-            }
-        )
-    }
-}         modifier = Modifier
-                                        .clickable { Speaker.speak(m.content) }
-                                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                    item {
-                        if (vm.busy) {
-                            Text("⏳ جارٍ التفكير…", color = SilverColor, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        // ===== المرفقات =====
-        if (vm.attachments.isNotEmpty()) {
-            AttachChips(vm, accent)
-        }
-
-        // ===== شريط الإدخال =====
-        Row(
-            Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Box {
-                IconButton(onClick = { menuAttach = true }) {
-                    Icon(Icons.Default.AttachFile, contentDescription = "إرفاق", tint = accent)
-                }
-                DropdownMenu(
-                    expanded = menuAttach,
-                    onDismissRequest = { menuAttach = false },
-                    modifier = Modifier.background(Panel2Color)
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("📁 ملف أو صورة من الجهاز", color = TextColor) },
-                        onClick = {
-                            menuAttach = false
-                            filePicker.launch(arrayOf("*/*"))
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("📚 من مكتبتي", color = TextColor) },
-                        onClick = { menuAttach = false; showLib = true }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("اكتب رسالتك…", color = SilverColor) },
-                maxLines = 5,
-                shape = RoundedCornerShape(22.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TextColor,
-                    unfocusedTextColor = TextColor,
-                    cursorColor = accent,
-                    focusedBorderColor = accent,
-                    unfocusedBorderColor = LineColor
-                )
-            )
-
-            IconButton(onClick = { startMic() }) {
-                Icon(Icons.Default.Mic, contentDescription = "صوت", tint = accent)
-            }
-
-            IconButton(
-                enabled = canSend,
-                onClick = {
-                    val t = text
-                    text = ""
-                    Speaker.stop()
-                    vm.send(t)
-                }
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "إرسال",
-                    tint = if (canSend) accent else LineColor
-                )
-            }
-        }
-    }
-
-    if (showAdd) {
-        AddProviderDialog(vm) { showAdd = false }
-    }
-
-    if (showVoice) {
-        VoiceDialog(accent) { showVoice = false }
-    }
-
-    if (showLib) {
-        AlertDialog(
-            onDismissRequest = { showLib = false },
-            containerColor = PanelColor,
-            titleContentColor = accent,
-            textContentColor = TextColor,
-            title = { Text("اختر من المكتبة") },
-            confirmButton = {
-                TextButton(onClick = { showLib = false }) { Text("إغلاق", color = accent) }
             },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {

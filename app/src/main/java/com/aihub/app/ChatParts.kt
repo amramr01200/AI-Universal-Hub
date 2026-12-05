@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,9 +40,30 @@ private fun HeaderBtn(label: String, active: Boolean, accent: Color, onClick: ()
 }
 
 @Composable
+private fun ModeChip(label: String, on: Boolean, accent: Color, mod: Modifier, onClick: () -> Unit) {
+    Box(
+        mod
+            .background(if (on) accent else Panel2Color, RoundedCornerShape(16.dp))
+            .border(1.dp, if (on) accent else LineColor, RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label + (if (on) "  ●" else "  ○"),
+            color = if (on) Color.Black else SilverColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
     val ctx = LocalContext.current
     val accent = if (vm.gold) GoldColor else SilverColor
+
     var text by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var showLib by remember { mutableStateOf(false) }
@@ -51,7 +73,18 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
     var menuAttach by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(Unit) { Speaker.init(ctx) }
+    // مرايا حالة الأوضاع — تضمن إعادة الرسم حتى لو الحقول مش observable
+    var writeOn by remember { mutableStateOf(ChatModes.write) }
+    var talkOn by remember { mutableStateOf(ChatModes.talk) }
+    var speakerOn by remember { mutableStateOf(Speaker.enabled) }
+
+    LaunchedEffect(Unit) {
+        Speaker.init(ctx)
+        ChatModes.init(ctx)
+        writeOn = ChatModes.write
+        talkOn = ChatModes.talk
+        speakerOn = Speaker.enabled
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -64,7 +97,13 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
     ) { r ->
         val s = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!s.isNullOrBlank()) {
-            text = if (text.isBlank()) s else "$text $s"
+            if (talkOn && !vm.busy) {
+                text = ""
+                Speaker.stop()
+                vm.send(s)
+            } else {
+                text = if (text.isBlank()) s else "$text $s"
+            }
         }
     }
 
@@ -80,12 +119,14 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
         }
     }
 
+    // تمرير آمن لآخر رسالة
     LaunchedEffect(vm.chat.size, vm.busy) {
-        if (vm.chat.isNotEmpty()) {
-            listState.animateScrollToItem(vm.chat.size)
-        }
+        if (vm.chat.isEmpty()) return@LaunchedEffect
+        val target = if (vm.busy) vm.chat.size else vm.chat.size - 1
+        if (target >= 0) listState.animateScrollToItem(target)
     }
 
+    // النطق التلقائي للردود
     LaunchedEffect(vm.chat.size, vm.busy) {
         if (vm.busy) return@LaunchedEffect
         val last = vm.chat.lastOrNull()
@@ -98,7 +139,9 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
         }
     }
 
+    val writeMode = writeOn || !talkOn
     val canSend = !vm.busy && (text.isNotBlank() || vm.attachments.isNotEmpty())
+    val showSend = writeMode || vm.attachments.isNotEmpty()
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
 
@@ -158,7 +201,7 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp)
+                        modifier = Modifier.widthIn(max = 170.dp)
                     )
                 }
                 DropdownMenu(
@@ -206,10 +249,25 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                 }
             }
 
-            HeaderBtn(if (Speaker.enabled) "🔊" else "🔇", Speaker.enabled, accent) { Speaker.toggle() }
             HeaderBtn("🤖", vm.routerOn, accent) { vm.toggleRouter() }
             HeaderBtn("🎨", false, accent) { vm.toggleGold() }
             HeaderBtn("🕘", false, accent) { vm.newChat() }
+        }
+
+        // ===== شريط الأوضاع =====
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ModeChip("✍ كتابة", writeOn, accent, Modifier.weight(1f)) {
+                ChatModes.toggleWrite(); writeOn = ChatModes.write; talkOn = ChatModes.talk
+            }
+            ModeChip("🎤 تحدث", talkOn, accent, Modifier.weight(1f)) {
+                ChatModes.toggleTalk(); writeOn = ChatModes.write; talkOn = ChatModes.talk
+            }
+            ModeChip("🔊 سماع", speakerOn, accent, Modifier.weight(1f)) {
+                Speaker.toggle(); speakerOn = Speaker.enabled
+            }
         }
 
         // ===== الرسائل =====
@@ -233,6 +291,158 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                                     color = SilverColor,
                                     fontSize = 12.sp,
                                     modifier = Modifier
+                                        .clickable { Speaker.speak(m.content) }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        if (vm.busy) {
+                            Text("⏳ جارٍ التفكير…", color = SilverColor, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== المرفقات =====
+        if (vm.attachments.isNotEmpty()) {
+            AttachChips(vm, accent)
+        }
+
+        // ===== شريط الإدخال =====
+        Row(
+            Modifier.fillMaxWidth().padding(8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Box {
+                IconButton(onClick = { menuAttach = true }) {
+                    Icon(Icons.Default.AttachFile, contentDescription = "إرفاق", tint = accent)
+                }
+                DropdownMenu(
+                    expanded = menuAttach,
+                    onDismissRequest = { menuAttach = false },
+                    modifier = Modifier.background(Panel2Color)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("📁 ملف أو صورة من الجهاز", color = TextColor) },
+                        onClick = {
+                            menuAttach = false
+                            filePicker.launch(arrayOf("*/*"))
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("📚 من مكتبتي", color = TextColor) },
+                        onClick = { menuAttach = false; showLib = true }
+                    )
+                }
+            }
+
+            if (writeMode) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("اكتب رسالتك…", color = SilverColor) },
+                    maxLines = 5,
+                    shape = RoundedCornerShape(22.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = TextColor,
+                        unfocusedTextColor = TextColor,
+                        cursorColor = accent,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = LineColor
+                    )
+                )
+            } else {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .background(Panel2Color, RoundedCornerShape(26.dp))
+                        .border(1.dp, accent, RoundedCornerShape(26.dp))
+                        .clickable { startMic() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "🎤 اضغط وتحدّث",
+                        color = accent,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (talkOn && writeMode) {
+                IconButton(onClick = { startMic() }) {
+                    Icon(Icons.Default.Mic, contentDescription = "تحدث", tint = accent)
+                }
+            }
+
+            if (showSend) {
+                IconButton(
+                    enabled = canSend,
+                    onClick = {
+                        val t = text
+                        text = ""
+                        Speaker.stop()
+                        vm.send(t)
+                    }
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "إرسال",
+                        tint = if (canSend) accent else LineColor
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        AddProviderDialog(vm) { showAdd = false }
+    }
+
+    if (showVoice) {
+        VoiceDialog(accent) { showVoice = false }
+    }
+
+    if (showLib) {
+        AlertDialog(
+            onDismissRequest = { showLib = false },
+            containerColor = PanelColor,
+            titleContentColor = accent,
+            textContentColor = TextColor,
+            title = { Text("اختر من المكتبة") },
+            confirmButton = {
+                TextButton(onClick = { showLib = false }) { Text("إغلاق", color = accent) }
+            },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (vm.lib.isEmpty()) {
+                        Text("المكتبة فارغة", color = SilverColor)
+                    }
+                    vm.lib.forEach { item ->
+                        Text(
+                            "📄 ${item.title}",
+                            color = TextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    vm.attachFromLib(item)
+                                    showLib = false
+                                }
+                                .padding(10.dp)
+                        )
+                    }
+                }
+            }
+        )
+    }
+}         modifier = Modifier
                                         .clickable { Speaker.speak(m.content) }
                                         .padding(horizontal = 6.dp, vertical = 4.dp)
                                 )

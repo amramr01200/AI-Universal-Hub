@@ -286,7 +286,8 @@ fun ChatScreen(vm: HubVM, go: (AppScreen) -> Unit) {
                     items(vm.chat.size) { idx ->
                         val m = vm.chat[idx]
                         Column(Modifier.fillMaxWidth()) {
-                            MessageBubble(m, accent)
+                            // ← الإصلاح: التوقيع الجديد (role, label, content, accent)
+                            MessageBubble(m.role, m.label, m.content, accent)
                             if (m.role != "user") {
                                 Text(
                                     "🔊 استماع",

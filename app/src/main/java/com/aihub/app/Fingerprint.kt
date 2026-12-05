@@ -19,7 +19,7 @@ import java.util.zip.ZipFile
 object Fingerprint {
 
     private fun hex(b: ByteArray): String =
-        b.joinToString(":") { String.format("%02X", it.toInt() and 0xFF) }
+        b.joinToString(":") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) }
 
     private fun bytesHash(algo: String, data: ByteArray): String =
         hex(MessageDigest.getInstance(algo).digest(data))
@@ -39,6 +39,18 @@ object Fingerprint {
 
     private fun date(ms: Long): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ms))
+
+    private fun sizeText(b: Long): String {
+        val kb = 1024.0
+        val mb = kb * 1024
+        val gb = mb * 1024
+        return when {
+            b >= gb -> String.format(Locale.US, "%.2f GB", b / gb)
+            b >= mb -> String.format(Locale.US, "%.2f MB", b / mb)
+            b >= kb -> String.format(Locale.US, "%.1f KB", b / kb)
+            else -> "$b B"
+        }
+    }
 
     @Suppress("DEPRECATION")
     private fun signatures(pm: PackageManager, pkg: String): List<Signature> {
@@ -70,7 +82,10 @@ object Fingerprint {
                 if (has("assets/www/") || has("cordova")) fw.add("Cordova/WebView")
                 if (has("kotlin/")) fw.add("Kotlin")
                 if (has("libgodot")) fw.add("Godot")
-                out.add("الإطار المكتشف: " + (if (fw.isEmpty()) "Java/Kotlin أصلي أو غير معروف" else fw.joinToString("، ")))
+                out.add(
+                    "الإطار المكتشف: " +
+                        (if (fw.isEmpty()) "Java/Kotlin أصلي أو غير معروف" else fw.joinToString("، "))
+                )
 
                 val dex = names.count { it.startsWith("classes") && it.endsWith(".dex") }
                 out.add("ملفات dex: $dex")
@@ -122,7 +137,10 @@ object Fingerprint {
                 lines.add("الأندرويد المستهدف: ${ai.targetSdkVersion} | الأدنى: ${ai.minSdkVersion}")
                 val sys = (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
                 val dbg = (ai.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-                lines.add("تطبيق نظام: " + (if (sys) "نعم" else "لا") + " | قابل للتنقيح: " + (if (dbg) "نعم" else "لا"))
+                lines.add(
+                    "تطبيق نظام: " + (if (sys) "نعم" else "لا") +
+                        " | قابل للتنقيح: " + (if (dbg) "نعم" else "لا")
+                )
             }
 
             lines.add("")
